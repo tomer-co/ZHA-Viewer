@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Node / frontend build
+node_modules/
+frontend/.cache/
+# NOTE: custom_components/zha_viewer/frontend/dist/ IS committed (Marketplace installs it as-is)
+
+# Exports / local debug data
+*.jsonl
+*.db
+*.db-wal
+*.db-shm
+exports/
+
+# Editors / OS
+.vscode/settings.json
+.idea/
+.DS_Store
+Thumbs.db
+
+# Secrets
+.env
+secrets.yaml
