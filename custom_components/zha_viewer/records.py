@@ -186,9 +186,9 @@ def _sent(row: dict[str, Any], version: int, args: Any, ctx: Context) -> None:
     if payload:
         row.update(parse_header(row["profile"], row["cluster"], payload))
     else:
-        # Default radio policy: no payload. bellows copies zigpy's transaction
-        # number into the APS sequence field, so the TSN is still known.
-        row["tsn"] = row["aps_seq"]
+        # Default radio policy: no payload, so the ZCL/ZDO transaction number is
+        # unknown. Note: aps_frame.sequence in this callback is the radio's own APS
+        # counter, not the TSN bellows passed in (confirmed on real traffic).
         row["frame_kind"] = "zdo" if row["profile"] == ZDO_PROFILE else None
         if row["profile"] == ZDO_PROFILE:
             row["command_id"] = row["cluster"]

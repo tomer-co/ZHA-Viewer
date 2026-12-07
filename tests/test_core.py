@@ -119,7 +119,9 @@ class ConvertTests(unittest.TestCase):
         self.assertEqual(row["status"], "failed")
         self.assertEqual(row["status_name"], "ZIGBEE_DELIVERY_FAILED")
         self.assertEqual(row["dst_ieee"], SENSOR_IEEE)
-        self.assertEqual(row["tsn"], 0x2A)  # from the APS sequence
+        # The APS sequence in messageSentHandler is the radio's APS counter, not the TSN.
+        self.assertEqual(row["aps_seq"], 0x2A)
+        self.assertIsNone(row["tsn"])
         self.assertIsNone(row["payload_hex"])
         self.assertEqual(json.loads(row["detail"])["message_tag"], 7)
 
