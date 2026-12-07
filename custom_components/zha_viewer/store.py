@@ -33,6 +33,9 @@ _COLUMN_TYPES = {
     "ezsp_type": "TEXT",
     "detail": "TEXT",
     "direction": "TEXT",
+    "summary": "TEXT",
+    "decode_status": "TEXT",
+    "decoded": "TEXT",
 }
 
 _SCHEMA = (
@@ -141,11 +144,15 @@ class MessageStore:
         failed = conn.execute(
             "SELECT COUNT(*) FROM messages WHERE status = 'failed'"
         ).fetchone()[0]
+        undecoded = conn.execute(
+            "SELECT COUNT(*) FROM messages WHERE decode_status IN ('partial', 'raw')"
+        ).fetchone()[0]
         first, last = conn.execute("SELECT MIN(ts), MAX(ts) FROM messages").fetchone()
         return {
             "messages": sum(by_kind.values()),
             "by_kind": by_kind,
             "failed": failed,
+            "undecoded": undecoded,
             "first_ts": first,
             "last_ts": last,
             "used_bytes": self.used_bytes(),
@@ -207,7 +214,7 @@ class MessageStore:
 
 
 def _decode(record: dict[str, Any]) -> dict[str, Any]:
-    for key in ("relays", "detail"):
+    for key in ("relays", "detail", "decoded"):
         if record.get(key):
             record[key] = json.loads(record[key])
     return record
@@ -228,6 +235,8 @@ def build_where(filters: dict[str, Any]) -> tuple[list[str], list[Any]]:
         params += list(kinds)
     if filters.get("failed_only"):
         where.append("status = 'failed'")
+    if filters.get("undecoded"):
+        where.append("decode_status IN ('partial', 'raw')")
     if (cluster := filters.get("cluster")) is not None:
         where.append("cluster = ?")
         params.append(int(cluster))
@@ -240,7 +249,7 @@ def build_where(filters: dict[str, Any]) -> tuple[list[str], list[Any]]:
         like = f"%{text}%"
         where.append(
             "(cluster_name LIKE ? OR command_name LIKE ? OR payload_hex LIKE ? "
-            "OR src_ieee LIKE ? OR dst_ieee LIKE ? OR status_name LIKE ?)"
+            "OR src_ieee LIKE ? OR dst_ieee LIKE ? OR status_name LIKE ? OR summary LIKE ?)"
         )
-        params += [like] * 6
+        params += [like] * 7
     return where, params

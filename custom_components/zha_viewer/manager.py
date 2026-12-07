@@ -31,6 +31,7 @@ from .const import (
     WATCHDOG_INTERVAL_SECONDS,
 )
 from .listener import EzspListener, RawFrame
+from .decode import SCALE_ATTRIBUTES, Decoder
 from .names import Namer
 from .records import Context, convert
 from .store import MessageStore
@@ -66,12 +67,14 @@ class CaptureManager:
         self._row_subscribers: list[Callable[[list[dict[str, Any]]], None]] = []
         self._last_pushed_id = 0
         self.namer: Namer | None = None
+        self.decoder: Decoder | None = None
 
     # -- lifecycle ---------------------------------------------------------
     async def async_start(self) -> None:
         await self._run_db(self.store.open)
         # Importing zigpy's cluster tables takes a moment: do it off the loop.
         self.namer = await self._run_db(Namer)
+        self.decoder = await self._run_db(Decoder)
         self._last_pushed_id = await self._run_db(self.store.max_id)
         self._unsubs.append(
             async_track_time_interval(
@@ -346,7 +349,7 @@ class CaptureManager:
                 cb(rows)
 
     def _context(self) -> Context:
-        ctx = Context(namer=self.namer)
+        ctx = Context(namer=self.namer, decoder=self.decoder)
         try:
             from homeassistant.components.zha.helpers import get_zha_gateway
 
@@ -355,6 +358,7 @@ class CaptureManager:
             node = app.state.node_info
             ctx.coordinator_nwk = int(node.nwk)
             ctx.coordinator_ieee = str(node.ieee)
+            ctx.scales = _device_scales(app)
         except Exception:  # noqa: BLE001 - names are a nice-to-have
             pass
         return ctx
@@ -381,6 +385,35 @@ def _convert_and_insert(store: MessageStore, raw: list[RawFrame], ctx: Context) 
     """Store the frames and return the newest message id."""
     store.insert_many(convert(frame, ctx) for frame in raw)
     return store.max_id()
+
+
+def _device_scales(app: Any) -> dict[Any, dict[str, Any]]:
+    """Multiplier/divisor attributes from ZHA's cache, for power and energy units.
+
+    Read on the event loop (ZHA owns these objects); only cached values, no Zigbee traffic.
+    """
+    out: dict[Any, dict[str, Any]] = {}
+    for device in list(app.devices.values()):
+        ieee = str(device.ieee)
+        for ep_id, endpoint in list(getattr(device, "endpoints", {}).items()):
+            if ep_id == 0:
+                continue
+            clusters = getattr(endpoint, "in_clusters", {})
+            for cluster_id, names in SCALE_ATTRIBUTES.items():
+                cluster = clusters.get(cluster_id)
+                if cluster is None:
+                    continue
+                values = {}
+                for name in names:
+                    try:
+                        value = cluster.get(name)
+                    except Exception:  # noqa: BLE001
+                        value = None
+                    if value is not None:
+                        values[name] = int(value)
+                if values:
+                    out[(ieee, int(ep_id), cluster_id)] = values
+    return out
 
 
 def _is_running(ezsp: Any) -> bool:

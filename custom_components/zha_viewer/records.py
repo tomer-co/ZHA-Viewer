@@ -49,6 +49,9 @@ COLUMNS: tuple[str, ...] = (
     "relays",  # JSON list of NWK addresses
     "ezsp_type",  # EZSP incoming/outgoing message type name
     "detail",  # JSON object with anything else
+    "summary",  # one readable line from the decoded payload
+    "decode_status",  # full | partial | raw | None (no payload)
+    "decoded",  # JSON object: command, fields or attributes, issues
 )
 
 
@@ -60,6 +63,10 @@ class Context:
     coordinator_nwk: int | None = 0x0000
     coordinator_ieee: str | None = None
     namer: Any = None  # names.Namer, optional
+    decoder: Any = None  # decode.Decoder, optional
+    # (ieee, endpoint, cluster) -> {attribute name: value}: the device's own
+    # multiplier/divisor attributes, read from ZHA's attribute cache.
+    scales: dict[Any, dict[str, Any]] = field(default_factory=dict)
 
 
 def _int(value: Any) -> int | None:
@@ -286,6 +293,8 @@ def convert(raw: RawFrame, ctx: Context) -> dict[str, Any]:
             row.update(kind="unknown", detail=json.dumps({"frame": frame_name}))
         if ctx.namer is not None:
             ctx.namer.name_row(row)
+        if ctx.decoder is not None:
+            ctx.decoder.decode_row(row, ctx.scales)
     except Exception as err:  # noqa: BLE001 - keep the evidence instead of losing it
         row.update(
             kind="decode_error",

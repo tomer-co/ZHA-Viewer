@@ -25,12 +25,18 @@ then add the integration as in step 4.
 ## Using it
 
 Open **Zigbee Traffic** in the sidebar (admins only):
-- **Live log** of every message, newest first, with device names, cluster and command names, LQI/RSSI and
-  delivery status. Failed messages are shown in red.
-- **Filters:** device, direction, type (messages / routing / joins), failed only, hide loopback (the
-  coordinator hearing its own broadcasts), and a search over cluster, command, payload and IEEE.
+- **Live log** of every message, newest first, with device names, cluster and command names, decoded
+  data, LQI/RSSI and delivery status. Failed messages are shown in red.
+- **Decoded data:** payloads are decoded with zigpy's cluster definitions, with units where known
+  (for example `temperature 21.5 °C`, `power 123.4 W`). Power and energy use the device's own
+  multiplier and divisor from ZHA's cache; a `~` means they weren't known yet and 1 was assumed.
+- **Not fully decoded:** messages with unknown attributes, commands or leftover bytes get a **?** mark.
+  Hover over it to see why, or use the **Not fully decoded** filter to list them for investigation.
+- **Filters:** device, direction, type (messages / routing / joins), failed only, not fully decoded, hide
+  loopback (the coordinator hearing its own broadcasts), and a search over cluster, command, data,
+  payload and IEEE.
 - **Pause** freezes the list while you read; new messages are counted and added when you resume.
-- **Click a row** for every field and the raw payload in hex.
+- **Click a row** for the decoded fields, every message field and the raw payload in hex.
 - **Export** downloads the messages that match the current filters as JSON Lines.
 
 Also available outside the panel:

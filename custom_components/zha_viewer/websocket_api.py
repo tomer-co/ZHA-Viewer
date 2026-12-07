@@ -24,6 +24,7 @@ FILTERS_SCHEMA = vol.Schema(
         vol.Optional("direction"): vol.Any(None, vol.In(["in", "out"])),
         vol.Optional("kinds"): vol.Any(None, [str]),
         vol.Optional("failed_only"): bool,
+        vol.Optional("undecoded"): bool,
         vol.Optional("cluster"): vol.Any(None, vol.Coerce(int)),
         vol.Optional("hide_loopback"): bool,
         vol.Optional("since"): vol.Any(None, vol.Coerce(float)),

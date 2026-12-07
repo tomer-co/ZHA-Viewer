@@ -273,5 +273,115 @@ class NamerTests(unittest.TestCase):
         self.assertEqual((zdo["cluster_name"], zdo["command_name"]), ("ZDO", "Mgmt_Lqi_rsp"))
 
 
+try:
+    import zigpy  # noqa: F401
+
+    HAVE_ZIGPY = True
+except ImportError:
+    HAVE_ZIGPY = False
+
+
+@unittest.skipUnless(HAVE_ZIGPY, "zigpy is not installed")
+class DecoderTests(unittest.TestCase):
+    """Payloads taken from real captures where possible."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        from zv.decode import Decoder
+
+        cls.decoder = Decoder()
+        assert cls.decoder.available
+
+    def decode(self, payload: bytes | str, cluster: int, profile: int = 0x0104, scales=None, ep: int = 1) -> dict:
+        payload = bytes.fromhex(payload) if isinstance(payload, str) else payload
+        frame = (InType.INCOMING_UNICAST, ApsFrame(profileId=profile, clusterId=cluster, sourceEndpoint=ep),
+                 0x1234, None, 0, 0, 1, 1, 0, payload)
+        ctx = Context(nwk_to_ieee=CTX.nwk_to_ieee, coordinator_nwk=0, coordinator_ieee=COORD_IEEE,
+                      decoder=self.decoder, scales=scales or {})
+        row = convert((1.0, "incomingMessageHandler", 14, frame), ctx)
+        row["decoded"] = json.loads(row["decoded"]) if row["decoded"] else None
+        return row
+
+    def test_temperature_report_with_units(self) -> None:
+        row = self.decode(REPORT, 0x0402)
+        self.assertEqual(row["decode_status"], "full")
+        attr = row["decoded"]["attributes"][0]
+        self.assertEqual((attr["name"], attr["raw"], attr["value"], attr["unit"]), ("measured_value", 2150, 21.5, "°C"))
+        self.assertEqual(row["summary"], "temperature 21.5 °C")
+        self.assertEqual(row["decoded"]["issues"], [])
+
+    def test_unknown_attributes_are_partial(self) -> None:
+        # Tuya Basic report: app_version plus two manufacturer attributes without names.
+        row = self.decode("089c0a01002048e2ff2038e4ff2000", 0x0000)
+        self.assertEqual(row["decode_status"], "partial")
+        self.assertIn("unknown attribute 0xFFE2", row["decoded"]["issues"])
+        self.assertTrue(row["summary"].startswith("app_version 72"))
+
+    def test_bad_arguments_keep_the_command(self) -> None:
+        row = self.decode("08920a07f04800", 0x0300)  # Tuya array attribute, too short
+        self.assertEqual(row["decode_status"], "partial")
+        self.assertEqual(row["decoded"]["command"], "Report_Attributes")
+        self.assertEqual(row["decoded"]["unparsed_hex"], "07f04800")
+
+    def test_enum_values_get_names(self) -> None:
+        row = self.decode("18ad01080000300203000021327304000021016b070000218f00", 0x0300)
+        self.assertEqual(row["decode_status"], "full")
+        self.assertIn("color_mode Color_temperature", row["summary"])
+        self.assertIn("color temperature 6993 K", row["summary"])
+
+    def test_cluster_command(self) -> None:
+        row = self.decode("09de00010000000000", 0x0500)  # IAS zone status change
+        self.assertEqual(row["decode_status"], "full")
+        self.assertEqual(row["decoded"]["fields"]["zone_status"], "Alarm_1")
+
+    def test_power_uses_device_divisor(self) -> None:
+        # Read_Attributes_rsp, active_power (0x050B) int16 = 1234
+        payload = bytes([0x18, 0x01, 0x01, 0x0B, 0x05, 0x00, 0x29]) + (1234).to_bytes(2, "little")
+        row = self.decode(payload, 0x0B04, scales={(SENSOR_IEEE, 1, 0x0B04): {"ac_power_multiplier": 1, "ac_power_divisor": 10}})
+        attr = row["decoded"]["attributes"][0]
+        self.assertEqual((attr["value"], attr["unit"]), (123.4, "W"))
+        self.assertNotIn("scale_assumed", attr)
+        unknown = self.decode(payload, 0x0B04)["decoded"]["attributes"][0]
+        self.assertTrue(unknown["scale_assumed"])
+
+    def test_on_off_words(self) -> None:
+        row = self.decode("18770a00001001", 0x0006)
+        self.assertEqual(row["summary"], "on_off on")
+
+    def test_zdo_device_announce(self) -> None:
+        row = self.decode("05a1f0956879c49f38c1a480", 0x0013, profile=0)
+        self.assertEqual(row["decode_status"], "full")
+        self.assertEqual(row["decoded"]["fields"]["NWKAddr"], "0xF0A1")
+        self.assertEqual(row["decoded"]["fields"]["IEEEAddr"], "a4:c1:38:9f:c4:79:68:95")
+
+    def test_unknown_cluster_and_no_payload(self) -> None:
+        row = self.decode("18010a00002001", 0xFC99)
+        self.assertEqual(row["decode_status"], "partial")
+        self.assertIn("unknown cluster 0xFC99", row["decoded"]["issues"])
+        sent = convert((1.0, "messageSentHandler", 14,
+                        (SlStatus.OK, OutType.OUTGOING_DIRECT, 0x1234, ApsFrame(), 1, b"")),
+                       Context(decoder=self.decoder))
+        self.assertIsNone(sent["decode_status"])
+        self.assertIsNone(sent["decoded"])
+
+
+class DecodeStoreTests(unittest.TestCase):
+    """The undecoded filter and summary search, without needing zigpy."""
+
+    def test_undecoded_filter_and_search(self) -> None:
+        store = MessageStore(max_bytes=50 * 1024 * 1024)
+        store.open()
+        rows = [convert((float(i), "incomingMessageHandler", 14, incoming_v14()), CTX) for i in range(3)]
+        rows[0].update(decode_status="full", summary="temperature 21.5 °C", decoded=json.dumps({"issues": []}))
+        rows[1].update(decode_status="partial", summary="0xFFE2 56", decoded=json.dumps({"issues": ["x"]}))
+        rows[2].update(decode_status="raw", decoded=json.dumps({"issues": ["y"]}))
+        store.insert_many(rows)
+        self.assertEqual([r["id"] for r in store.query({"undecoded": True})], [3, 2])
+        self.assertEqual([r["id"] for r in store.query({"text": "temperature"})], [1])
+        self.assertEqual(store.query({"text": "FFE2"})[0]["decoded"], {"issues": ["x"]})
+        self.assertEqual(store.summary()["undecoded"], 2)
+        store.close()
+
+
 if __name__ == "__main__":
     unittest.main()

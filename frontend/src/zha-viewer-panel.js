@@ -48,11 +48,12 @@ function matches(row, f) {
   if (f.direction && row.direction !== f.direction) return false;
   if (f.kinds && f.kinds.length && !f.kinds.includes(row.kind)) return false;
   if (f.failed_only && row.status !== "failed") return false;
+  if (f.undecoded && row.decode_status !== "partial" && row.decode_status !== "raw") return false;
   if (f.cluster != null && row.cluster !== f.cluster) return false;
   if (f.hide_loopback !== false && row.ezsp_type && row.ezsp_type.includes("LOOPBACK")) return false;
   const text = (f.text || "").trim().toLowerCase();
   if (text) {
-    const hay = [row.cluster_name, row.command_name, row.payload_hex, row.src_ieee, row.dst_ieee, row.status_name]
+    const hay = [row.cluster_name, row.command_name, row.payload_hex, row.src_ieee, row.dst_ieee, row.status_name, row.summary]
       .filter(Boolean)
       .join(" ")
       .toLowerCase();
@@ -83,7 +84,15 @@ class ZhaViewerPanel extends LitElement {
     this._rows = [];
     this._devices = {};
     this._status = null;
-    this._filters = { ieee: "", direction: "", kind: "", failed_only: false, hide_loopback: true, text: "" };
+    this._filters = {
+      ieee: "",
+      direction: "",
+      kind: "",
+      failed_only: false,
+      undecoded: false,
+      hide_loopback: true,
+      text: "",
+    };
     this._paused = false;
     this._pending = [];
     this._selected = null;
@@ -148,6 +157,7 @@ class ZhaViewerPanel extends LitElement {
       direction: f.direction || null,
       kinds: KIND_SETS[f.kind] || null,
       failed_only: f.failed_only,
+      undecoded: f.undecoded,
       hide_loopback: f.hide_loopback,
       text: f.text || null,
     };
@@ -345,6 +355,11 @@ class ZhaViewerPanel extends LitElement {
         <span class="stat"><b>${s.messages}</b> stored</span>
         <span class="stat ${s.failed ? "bad" : ""}"><b>${s.failed}</b> failed</span>
         <span class="stat"><b>${mb(s.used_bytes)}</b> / ${mb(s.max_bytes)} MB</span>
+        ${s.undecoded
+          ? html`<span class="stat muted clickable" title="Show them" @click=${() => this._setFilter("undecoded", true)}
+              ><b>${s.undecoded}</b> not fully decoded</span
+            >`
+          : nothing}
         ${s.queue_dropped ? html`<span class="stat bad"><b>${s.queue_dropped}</b> dropped</span>` : nothing}
         ${s.evicted ? html`<span class="stat muted">${s.evicted} oldest removed</span>` : nothing}
         <span class="stat muted">EZSP v${s.ezsp_version ?? "?"}${s.outgoing_payloads_active ? " · outgoing contents on" : ""}</span>
@@ -378,13 +393,17 @@ class ZhaViewerPanel extends LitElement {
           ${Object.entries(KIND_FILTERS).map(([v, l]) => html`<option value=${v} ?selected=${f.kind === v}>${l}</option>`)}
         </select>
         <label><input type="checkbox" .checked=${f.failed_only} @change=${(e) => this._setFilter("failed_only", e.target.checked)} /> Failed only</label>
+        <label title="Messages with unknown attributes, commands or bytes, to investigate"
+          ><input type="checkbox" .checked=${f.undecoded} @change=${(e) => this._setFilter("undecoded", e.target.checked)} /> Not fully
+          decoded</label
+        >
         <label title="The coordinator hearing its own broadcasts"
           ><input type="checkbox" .checked=${f.hide_loopback} @change=${(e) => this._setFilter("hide_loopback", e.target.checked)} /> Hide loopback</label
         >
         <input
           class="search"
           type="search"
-          placeholder="Search cluster, command, payload, IEEE…"
+          placeholder="Search cluster, command, data, payload, IEEE…"
           .value=${f.text}
           @input=${(e) => this._setFilter("text", e.target.value)}
         />
@@ -404,6 +423,7 @@ class ZhaViewerPanel extends LitElement {
               <th>To</th>
               <th>Cluster</th>
               <th>Command</th>
+              <th>Data</th>
               <th class="num">LQI</th>
               <th class="num">RSSI</th>
               <th>Status</th>
@@ -437,10 +457,70 @@ class ZhaViewerPanel extends LitElement {
         <td>${this._target(r)}</td>
         <td>${this._cluster(r)}</td>
         <td>${this._command(r)}</td>
+        <td class="data" title=${r.summary || ""}>${this._decodeMark(r)}${r.summary || ""}</td>
         <td class="num">${r.lqi ?? ""}</td>
         <td class="num">${r.rssi ?? ""}</td>
         <td>${failed ? html`<span class="bad">${r.status_name || "failed"}</span>` : r.status === "ok" ? "ok" : ""}</td>
       </tr>
+    `;
+  }
+
+  _decodeMark(r) {
+    if (r.decode_status !== "partial" && r.decode_status !== "raw") return nothing;
+    const issues = r.decoded?.issues?.join("\n") || "";
+    return html`<span class="mark" title=${`Not fully decoded:\n${issues}`}>?</span>`;
+  }
+
+  _renderDecoded(r) {
+    const d = r.decoded;
+    if (!d || !r.decode_status) return nothing;
+    const label = { full: "decoded", partial: "partly decoded", raw: "not decoded" }[r.decode_status];
+    const attrs = d.attributes || [];
+    const fields = d.fields ? Object.entries(d.fields) : [];
+    const show = (v) => (v != null && typeof v === "object" ? JSON.stringify(v) : String(v));
+    return html`
+      <div class="section-label">
+        Decoded${d.command ? html` · <b>${d.command.replace(/_/g, " ")}</b>` : nothing}
+        <span class="chip small-chip ${r.decode_status === "full" ? "ok" : "warn"}">${label}</span>
+      </div>
+      ${attrs.length
+        ? html`<table class="kv attrs">
+            ${attrs.map(
+              (a) => html`<tr>
+                <th title=${a.id != null ? hex4(a.id) : ""}>
+                  ${a.label || a.name || (a.id != null ? hex4(a.id) : "all")}
+                  ${a.label && a.name ? html`<div class="muted small">${a.name}</div>` : nothing}
+                </th>
+                <td>
+                  ${"value" in a
+                    ? html`<b>${a.scale_assumed ? "~" : ""}${show(a.value)}${a.unit ? ` ${a.unit}` : ""}</b>
+                        ${a.raw !== a.value ? html`<span class="muted"> (raw ${show(a.raw)})</span>` : nothing}`
+                    : "raw" in a
+                      ? show(a.raw)
+                      : nothing}
+                  ${a.status && a.status !== "SUCCESS" ? html`<span class="bad">${a.status}</span>` : nothing}
+                  ${a.min_interval != null ? html`every ${a.min_interval}–${a.max_interval} s` : nothing}
+                  ${a.type ? html`<span class="muted small"> ${a.type}</span>` : nothing}
+                  ${a.record ? html`<span class="muted small">${show(a.record)}</span>` : nothing}
+                </td>
+              </tr>`
+            )}
+          </table>`
+        : nothing}
+      ${fields.length
+        ? html`<table class="kv">
+            ${fields.map(([k, v]) => html`<tr><th>${k}</th><td>${show(v)}</td></tr>`)}
+          </table>`
+        : nothing}
+      ${attrs.some((a) => a.scale_assumed)
+        ? html`<div class="muted small">~ The device's multiplier/divisor isn't known yet, so 1 was assumed.</div>`
+        : nothing}
+      ${d.unparsed_hex ? html`<div class="muted small">Not decoded: <span class="mono">${d.unparsed_hex}</span></div>` : nothing}
+      ${d.issues?.length
+        ? html`<ul class="issues">
+            ${d.issues.map((i) => html`<li>${i}</li>`)}
+          </ul>`
+        : nothing}
     `;
   }
 
@@ -470,6 +550,8 @@ class ZhaViewerPanel extends LitElement {
           <b>Message #${r.id}</b>
           <button @click=${() => (this._selected = null)}>Close</button>
         </div>
+        ${this._renderDecoded(r)}
+        <div class="section-label">Message</div>
         <table class="kv">
           ${fields.map(([k, v]) => html`<tr><th>${k}</th><td>${v}</td></tr>`)}
         </table>
@@ -587,6 +669,8 @@ class ZhaViewerPanel extends LitElement {
       min-height: 0;
       display: grid;
       grid-template-columns: 1fr;
+      /* One row that may shrink below its content, so the table scrolls inside it. */
+      grid-template-rows: minmax(0, 1fr);
       gap: 12px;
     }
     .main.with-details {
@@ -657,6 +741,52 @@ class ZhaViewerPanel extends LitElement {
     }
     .details {
       overflow: auto;
+      /* Stays in view even if the page itself scrolls. */
+      position: sticky;
+      top: 0;
+      align-self: start;
+      max-height: calc(100vh - var(--header-height, 56px) - 24px);
+      box-sizing: border-box;
+    }
+    .section-label {
+      margin: 12px 0 4px;
+      color: var(--secondary-text-color);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .details-head + .section-label {
+      margin-top: 0;
+    }
+    .small-chip {
+      font-size: 11px;
+      padding: 0 8px;
+      text-transform: none;
+    }
+    td.data {
+      max-width: 360px;
+    }
+    .mark {
+      display: inline-block;
+      width: 16px;
+      height: 16px;
+      line-height: 16px;
+      margin-right: 6px;
+      border-radius: 50%;
+      background: var(--warning-color, #ffa600);
+      color: #fff;
+      font-size: 11px;
+      font-weight: bold;
+      text-align: center;
+    }
+    .issues {
+      margin: 6px 0 0;
+      padding-left: 18px;
+      color: var(--warning-color, #ffa600);
+    }
+    .clickable {
+      cursor: pointer;
+      text-decoration: underline dotted;
     }
     .details-head {
       display: flex;
@@ -700,6 +830,16 @@ class ZhaViewerPanel extends LitElement {
     @media (max-width: 900px) {
       .main.with-details {
         grid-template-columns: 1fr;
+      }
+      /* Narrow screens: the details float over the bottom of the list. */
+      .details {
+        position: fixed;
+        left: 8px;
+        right: 8px;
+        bottom: 8px;
+        max-height: 60vh;
+        z-index: 5;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
       }
     }
   `;
