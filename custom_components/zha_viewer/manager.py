@@ -1,0 +1,312 @@
+"""Capture manager: attaches the EZSP listener and moves frames into the store."""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta
+import logging
+from pathlib import Path
+from typing import Any
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.util import dt as dt_util
+
+from .const import (
+    CONF_MAX_MEMORY_MB,
+    CONF_OUTGOING_PAYLOADS,
+    DEFAULT_MAX_MEMORY_MB,
+    DEFAULT_OUTGOING_PAYLOADS,
+    EXPORT_DIR,
+    FLUSH_INTERVAL_SECONDS,
+    POLICY_TIMEOUT_SECONDS,
+    STATUS_CAPTURING,
+    STATUS_ERROR,
+    STATUS_OFF,
+    STATUS_UNSUPPORTED,
+    STATUS_WAITING,
+    WATCHDOG_INTERVAL_SECONDS,
+)
+from .listener import EzspListener, RawFrame
+from .records import Context, convert
+from .store import MessageStore
+
+_LOGGER = logging.getLogger(__name__)
+
+
+class CaptureManager:
+    """Owns the listener, the store and the radio policy for one config entry."""
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+        self.hass = hass
+        self.entry = entry
+        self.listener = EzspListener()
+        self.store = MessageStore(_max_bytes(entry.options))
+        self.enabled = False
+        self.want_outgoing_payloads: bool = entry.options.get(
+            CONF_OUTGOING_PAYLOADS, DEFAULT_OUTGOING_PAYLOADS
+        )
+        self.policy_active = False
+        self.status = STATUS_OFF
+        self.status_detail = ""
+        self.attach_count = 0
+
+        self._ezsp: Any = None
+        self._cb_id: Any = None
+        self._policy_failed_on: Any = None
+        self._policy_error = ""
+        self._lock = asyncio.Lock()
+        self._db = ThreadPoolExecutor(max_workers=1, thread_name_prefix="zha_viewer_db")
+        self._unsubs: list[CALLBACK_TYPE] = []
+        self._status_listeners: list[Callable[[], None]] = []
+
+    # -- lifecycle ---------------------------------------------------------
+    async def async_start(self) -> None:
+        await self._run_db(self.store.open)
+        self._unsubs.append(
+            async_track_time_interval(
+                self.hass,
+                self._async_flush,
+                timedelta(seconds=FLUSH_INTERVAL_SECONDS),
+                cancel_on_shutdown=True,
+            )
+        )
+        self._unsubs.append(
+            async_track_time_interval(
+                self.hass,
+                self._async_watchdog,
+                timedelta(seconds=WATCHDOG_INTERVAL_SECONDS),
+                cancel_on_shutdown=True,
+            )
+        )
+
+    async def async_stop(self) -> None:
+        for unsub in self._unsubs:
+            unsub()
+        self._unsubs.clear()
+        async with self._lock:
+            await self._async_detach(reset_policy=True)
+        await self._async_flush()
+        await self._run_db(self.store.close)
+        self._db.shutdown(wait=False)
+
+    # -- public controls ---------------------------------------------------
+    async def async_set_enabled(self, enabled: bool) -> None:
+        self.enabled = enabled
+        await self.async_check()
+
+    async def async_apply_options(self, options: dict[str, Any]) -> None:
+        self.store.max_bytes = _max_bytes(options)
+        self.want_outgoing_payloads = options.get(
+            CONF_OUTGOING_PAYLOADS, DEFAULT_OUTGOING_PAYLOADS
+        )
+        self._policy_failed_on = None  # the user changed options: allow a new try
+        await self.async_check()
+
+    async def async_clear(self) -> None:
+        await self._run_db(self.store.clear)
+
+    async def async_export(self) -> dict[str, Any]:
+        await self._async_flush()
+        stamp = dt_util.now().strftime("%Y%m%d_%H%M%S")
+        path = Path(self.hass.config.path(EXPORT_DIR, f"export_{stamp}.jsonl"))
+        rows = await self._run_db(self.store.export_jsonl, path)
+        return {"path": str(path), "rows": rows}
+
+    async def async_summary(self) -> dict[str, Any]:
+        summary = await self._run_db(self.store.summary)
+        summary.update(self.state_info())
+        return summary
+
+    async def async_recent(self, limit: int) -> list[dict[str, Any]]:
+        return await self._run_db(self.store.recent, limit)
+
+    def state_info(self) -> dict[str, Any]:
+        return {
+            "status": self.status,
+            "status_detail": self.status_detail,
+            "enabled": self.enabled,
+            "ezsp_version": self.listener.ezsp_version or None,
+            "outgoing_payloads_requested": self.want_outgoing_payloads,
+            "outgoing_payloads_active": self.policy_active,
+            "queue_dropped": self.listener.dropped,
+            "attach_count": self.attach_count,
+        }
+
+    @callback
+    def add_status_listener(self, cb: Callable[[], None]) -> CALLBACK_TYPE:
+        self._status_listeners.append(cb)
+
+        @callback
+        def _remove() -> None:
+            self._status_listeners.remove(cb)
+
+        return _remove
+
+    # -- attach / detach ---------------------------------------------------
+    async def _async_watchdog(self, _now: datetime | None = None) -> None:
+        await self.async_check()
+
+    async def async_check(self) -> None:
+        """Bring the radio listener and policy in line with the wanted state."""
+        async with self._lock:
+            try:
+                await self._async_check_locked()
+            except Exception as err:  # noqa: BLE001 - never let this kill the timer
+                _LOGGER.exception("ZHA Viewer capture check failed")
+                self._set_status(STATUS_ERROR, repr(err))
+
+    async def _async_check_locked(self) -> None:
+        if not self.enabled:
+            await self._async_detach(reset_policy=True)
+            self._set_status(STATUS_OFF)
+            return
+
+        ezsp, problem = self._find_ezsp()
+        if ezsp is None:
+            # ZHA is not running, reloading, or uses another radio type. Our
+            # reference to an old EZSP object is useless now.
+            self._forget()
+            self._set_status(*problem)
+            return
+
+        if ezsp is not self._ezsp:
+            self._forget()
+            self.listener.ezsp_version = int(ezsp.ezsp_version)
+            self._cb_id = ezsp.add_callback(self.listener)
+            self._ezsp = ezsp
+            self.attach_count += 1
+            _LOGGER.info(
+                "ZHA Viewer listening to EZSP v%s callbacks", self.listener.ezsp_version
+            )
+
+        detail = ""
+        if self.want_outgoing_payloads != self.policy_active:
+            # Try once per radio session; never keep hammering a failing radio.
+            if self._policy_failed_on is not ezsp:
+                try:
+                    await self._async_set_policy(ezsp, contents=self.want_outgoing_payloads)
+                except Exception as err:  # noqa: BLE001
+                    self._policy_failed_on = ezsp
+                    self._policy_error = repr(err)
+                    _LOGGER.warning("ZHA Viewer could not change the radio policy: %s", err)
+            if self._policy_failed_on is ezsp:
+                detail = f"radio policy change failed: {self._policy_error}"
+
+        self._set_status(STATUS_CAPTURING, detail)
+
+    async def _async_detach(self, reset_policy: bool) -> None:
+        ezsp = self._ezsp
+        if ezsp is None:
+            return
+        if reset_policy and self.policy_active and _is_running(ezsp):
+            try:
+                await self._async_set_policy(ezsp, contents=False)
+            except Exception:  # noqa: BLE001
+                _LOGGER.warning("Could not restore the EZSP message contents policy")
+        try:
+            ezsp.remove_callback(self._cb_id)
+        except (KeyError, AttributeError):
+            pass
+        self._forget()
+
+    def _forget(self) -> None:
+        """Drop references to an EZSP object that may no longer exist."""
+        self._ezsp = None
+        self._cb_id = None
+        # A new EZSP object starts with the firmware default policy.
+        self.policy_active = False
+
+    def _find_ezsp(self) -> tuple[Any, tuple[str, str]]:
+        try:
+            # Internal ZHA helper: may change between Home Assistant releases.
+            from homeassistant.components.zha.helpers import get_zha_gateway
+
+            app = get_zha_gateway(self.hass).application_controller
+        except Exception as err:  # noqa: BLE001
+            return None, (STATUS_WAITING, f"ZHA gateway not available: {err}")
+
+        ezsp = getattr(app, "_ezsp", None)
+        if ezsp is None:
+            if type(app).__module__.startswith("bellows"):
+                return None, (STATUS_WAITING, "radio is reconnecting")
+            return None, (
+                STATUS_UNSUPPORTED,
+                f"radio library {type(app).__module__.split('.')[0]} is not EZSP",
+            )
+        if not hasattr(ezsp, "add_callback") or not _is_running(ezsp):
+            return None, (STATUS_WAITING, "EZSP is not running yet")
+        return ezsp, ("", "")
+
+    async def _async_set_policy(self, ezsp: Any, contents: bool) -> None:
+        """Switch whether messageSentHandler carries the message payload."""
+        import bellows.types as t
+
+        decision = (
+            t.EzspDecisionId.MESSAGE_TAG_AND_CONTENTS_IN_CALLBACK
+            if contents
+            else t.EzspDecisionId.MESSAGE_TAG_ONLY_IN_CALLBACK
+        )
+        async with asyncio.timeout(POLICY_TIMEOUT_SECONDS):
+            result = await ezsp.setPolicy(
+                t.EzspPolicyId.MESSAGE_CONTENTS_IN_CALLBACK_POLICY, decision
+            )
+        status = result[0] if isinstance(result, (list, tuple)) else result
+        if int(status) != 0:
+            raise RuntimeError(f"setPolicy({decision.name}) failed: {status!r}")
+        self.policy_active = contents
+        _LOGGER.info("ZHA Viewer set EZSP message contents policy to %s", decision.name)
+
+    # -- flushing ----------------------------------------------------------
+    async def _async_flush(self, _now: datetime | None = None) -> None:
+        raw = self.listener.drain()
+        if not raw:
+            return
+        ctx = self._context()
+        try:
+            await self._run_db(_convert_and_insert, self.store, raw, ctx)
+        except Exception:  # noqa: BLE001
+            _LOGGER.exception("ZHA Viewer failed to store %d frames", len(raw))
+
+    def _context(self) -> Context:
+        ctx = Context()
+        try:
+            from homeassistant.components.zha.helpers import get_zha_gateway
+
+            app = get_zha_gateway(self.hass).application_controller
+            ctx.nwk_to_ieee = {int(d.nwk): str(d.ieee) for d in app.devices.values()}
+            node = app.state.node_info
+            ctx.coordinator_nwk = int(node.nwk)
+            ctx.coordinator_ieee = str(node.ieee)
+        except Exception:  # noqa: BLE001 - names are a nice-to-have
+            pass
+        return ctx
+
+    # -- helpers -----------------------------------------------------------
+    async def _run_db(self, func: Callable[..., Any], *args: Any) -> Any:
+        return await self.hass.loop.run_in_executor(self._db, func, *args)
+
+    def _set_status(self, status: str, detail: str = "") -> None:
+        if (status, detail) == (self.status, self.status_detail):
+            return
+        self.status, self.status_detail = status, detail
+        for cb in list(self._status_listeners):
+            cb()
+
+
+def _convert_and_insert(store: MessageStore, raw: list[RawFrame], ctx: Context) -> int:
+    return store.insert_many(convert(frame, ctx) for frame in raw)
+
+
+def _is_running(ezsp: Any) -> bool:
+    try:
+        return bool(ezsp.is_ezsp_running)
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _max_bytes(options: dict[str, Any]) -> int:
+    return int(options.get(CONF_MAX_MEMORY_MB, DEFAULT_MAX_MEMORY_MB)) * 1024 * 1024

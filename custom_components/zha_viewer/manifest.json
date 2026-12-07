@@ -1,0 +1,14 @@
+{
+  "domain": "zha_viewer",
+  "name": "ZHA Viewer",
+  "codeowners": ["@tomer-co"],
+  "config_flow": true,
+  "dependencies": ["zha"],
+  "documentation": "https://github.com/tomer-co/ZHA-Viewer",
+  "integration_type": "service",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/tomer-co/ZHA-Viewer/issues",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "0.1.0"
+}

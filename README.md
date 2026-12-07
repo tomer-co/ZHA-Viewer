@@ -22,6 +22,30 @@ ZHA coordinator: message type, source and destination, failed messages and stati
 Copy `custom_components/zha_viewer/` into `/config/custom_components/`, restart Home Assistant,
 then add the integration as in step 4.
 
+## Using it
+
+- **Capture on/off:** the `switch.zha_viewer_capture` entity. Off removes the radio listener
+  completely. Its `status` attribute shows `capturing`, `waiting_for_zha`, `unsupported_radio` or `error`.
+- **Export:** call the `zha_viewer.export` action. It writes `/config/zha_viewer/export_<time>.jsonl`
+  and returns the path.
+- **Clear:** call the `zha_viewer.clear` action.
+- **Quick look:** **Settings → Devices & services → ZHA Viewer → ⋮ → Download diagnostics**
+  shows the capture status and the 200 most recent messages.
+
+### Options
+- **Memory limit:** 50 MB by default. The oldest messages are removed first.
+- **Record outgoing message contents:** off by default. By default the dongle reports sent messages
+  without their contents, so sent messages show destination, cluster and delivery result only.
+  Turning this on changes a radio setting (EZSP policy `MESSAGE_CONTENTS_IN_CALLBACK`). Read the
+  caution in the options dialog first.
+
+## Development
+
+```
+python -m unittest discover -s tests -v     # tests that don't need Home Assistant
+.\scripts\deploy.ps1                          # copy to HA over the Samba share add-on
+```
+
 ## Removal
 Delete the integration in **Settings → Devices & services**. The radio listener is removed at once.
 Then uninstall it in the Marketplace, or delete the folder.

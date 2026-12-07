@@ -1,0 +1,40 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "ZHA Viewer",
+        "description": "Records the Zigbee messages your ZHA coordinator sends and receives, so you can inspect them. It only listens: it never sends anything over Zigbee.\n\nWorks with Silicon Labs (EZSP) coordinators such as the Sonoff ZBDongle-E."
+      }
+    },
+    "abort": {
+      "zha_not_configured": "Set up the Zigbee Home Automation (ZHA) integration first.",
+      "single_instance_allowed": "ZHA Viewer is already set up."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "ZHA Viewer options",
+        "description": "**About \"Record outgoing message contents\"**\n\n⚠️ This changes a setting on your Zigbee dongle (EZSP policy `MESSAGE_CONTENTS_IN_CALLBACK`). Nothing extra is sent over the air, and your Zigbee devices are not affected. Possible effects:\n\n- The dongle returns a copy of every message Home Assistant sends over USB, which adds a little serial traffic to each send confirmation.\n- ZHA's radio library (bellows) owns the radio configuration and doesn't expect this change. Current versions ignore the extra data, but a future version might not.\n- The setting is reset when you turn this off, turn capture off or remove ZHA Viewer. A dongle restart also resets it, and ZHA Viewer re-applies it automatically.\n\nTurn it off if you see ZHA errors or devices responding more slowly. With it off, sent messages still show their destination, cluster and delivery result, but not their command or payload.",
+        "data": {
+          "max_memory_mb": "Memory limit (MB)",
+          "outgoing_payloads": "Record outgoing message contents (changes a radio setting, see above)"
+        },
+        "data_description": {
+          "max_memory_mb": "Captured messages are kept in memory and cleared on restart. The oldest are removed when this limit is reached.",
+          "outgoing_payloads": "Off by default. Read the caution above before turning this on."
+        }
+      }
+    }
+  },
+  "services": {
+    "export": {
+      "name": "Export captured messages",
+      "description": "Writes all captured messages to a JSON Lines file in the zha_viewer folder of your configuration directory."
+    },
+    "clear": {
+      "name": "Clear captured messages",
+      "description": "Deletes all captured messages from memory."
+    }
+  }
+}
