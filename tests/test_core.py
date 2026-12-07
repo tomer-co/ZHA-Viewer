@@ -203,5 +203,75 @@ class StoreTests(unittest.TestCase):
         store.close()
 
 
+class QueryTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.store = MessageStore(max_bytes=50 * 1024 * 1024)
+        self.store.open()
+        rows = [
+            convert((1.0, "incomingMessageHandler", 14, incoming_v14()), CTX),
+            convert(
+                (2.0, "messageSentHandler", 14,
+                 (SlStatus.ZIGBEE_DELIVERY_FAILED, OutType.OUTGOING_DIRECT, 0x1234, ApsFrame(clusterId=6), 1, b"")),
+                CTX,
+            ),
+            convert((3.0, "incomingMessageHandler", 14, incoming_v14(msg_type=InType.INCOMING_BROADCAST)), CTX),
+        ]
+        # Pretend the third one is the coordinator hearing its own broadcast.
+        rows[2]["ezsp_type"] = "INCOMING_BROADCAST_LOOPBACK"
+        self.store.insert_many(rows)
+
+    def tearDown(self) -> None:
+        self.store.close()
+
+    def ids(self, **filters) -> list[int]:
+        return [r["id"] for r in self.store.query(filters)]
+
+    def test_filters(self) -> None:
+        self.assertEqual(self.ids(), [2, 1])  # loopback hidden by default, newest first
+        self.assertEqual(self.ids(hide_loopback=False), [3, 2, 1])
+        self.assertEqual(self.ids(failed_only=True), [2])
+        self.assertEqual(self.ids(direction="out"), [2])
+        self.assertEqual(self.ids(kinds=["rx"]), [1])
+        self.assertEqual(self.ids(cluster=6), [2])
+        self.assertEqual(self.ids(ieee=SENSOR_IEEE), [2, 1])
+        self.assertEqual(self.ids(text="DELIVERY"), [2])
+        self.assertEqual(self.ids(ieee="nobody"), [])
+
+    def test_paging_and_live_reads(self) -> None:
+        self.assertEqual([r["id"] for r in self.store.query({}, before_id=2)], [1])
+        self.assertEqual([r["id"] for r in self.store.rows_after(1)], [2, 3])
+        self.assertEqual(self.store.max_id(), 3)
+        detail = self.store.rows_after(1)[0]["detail"]
+        self.assertEqual(detail, {"message_tag": 1})  # JSON decoded
+
+    def test_filtered_export(self) -> None:
+        lines = self.store.export_jsonl_bytes({"failed_only": True}).decode().splitlines()
+        self.assertEqual([json.loads(line)["id"] for line in lines], [2])
+
+
+class NamerTests(unittest.TestCase):
+    def test_name_row_with_tables(self) -> None:
+        from zv.names import Namer
+
+        namer = Namer()  # zigpy may be missing here: fill the tables by hand
+        namer.clusters = {0x0402: "Temperature Measurement", 0x0006: "On/Off"}
+        namer.general = {0x0A: "Report_Attributes"}
+        namer.cluster_commands = {(0x0006, "to_server", 0x01): "on"}
+        namer.zdo = {0x8031: "Mgmt_Lqi_rsp"}
+        ctx = Context(nwk_to_ieee=CTX.nwk_to_ieee, coordinator_nwk=0, coordinator_ieee=COORD_IEEE, namer=namer)
+
+        row = convert((1.0, "incomingMessageHandler", 14, incoming_v14()), ctx)
+        self.assertEqual((row["cluster_name"], row["command_name"]), ("Temperature Measurement", "Report_Attributes"))
+
+        on_cmd = bytes([0x01, 0x05, 0x01])  # cluster specific, to server, TSN 5, command 0x01
+        row = convert((1.0, "incomingMessageHandler", 14,
+                       (InType.INCOMING_UNICAST, ApsFrame(clusterId=6), 0x1234, None, 0, 0, 1, 1, 0, on_cmd)), ctx)
+        self.assertEqual(row["command_name"], "on")
+
+        zdo = convert((1.0, "incomingMessageHandler", 14,
+                       (InType.INCOMING_UNICAST, ApsFrame(profileId=0, clusterId=0x8031), 0x1234, None, 0, 0, 1, 1, 0, b"\x01\x00")), ctx)
+        self.assertEqual((zdo["cluster_name"], zdo["command_name"]), ("ZDO", "Mgmt_Lqi_rsp"))
+
+
 if __name__ == "__main__":
     unittest.main()

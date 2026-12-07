@@ -27,6 +27,8 @@ _COLUMN_TYPES = {
     "payload_hex": "TEXT",
     "status": "TEXT",
     "status_name": "TEXT",
+    "cluster_name": "TEXT",
+    "command_name": "TEXT",
     "relays": "TEXT",
     "ezsp_type": "TEXT",
     "detail": "TEXT",
@@ -129,7 +131,7 @@ class MessageStore:
         rows = self.conn.execute(
             "SELECT * FROM messages ORDER BY id DESC LIMIT ?", (limit,)
         ).fetchall()
-        return [dict(r) for r in rows]
+        return [_decode(dict(r)) for r in rows]
 
     def summary(self) -> dict[str, Any]:
         conn = self.conn
@@ -152,16 +154,93 @@ class MessageStore:
             "storage": "memory" if self.path == MEMORY else self.path,
         }
 
-    def export_jsonl(self, path: Path) -> int:
-        """Write every stored message, oldest first, as JSON Lines."""
+    def query(
+        self,
+        filters: dict[str, Any] | None = None,
+        before_id: int | None = None,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        """Newest-first page of messages matching the filters."""
+        where, params = build_where(filters or {})
+        if before_id is not None:
+            where.append("id < ?")
+            params.append(before_id)
+        sql = "SELECT * FROM messages"
+        if where:
+            sql += " WHERE " + " AND ".join(where)
+        sql += " ORDER BY id DESC LIMIT ?"
+        params.append(max(1, min(limit, 2000)))
+        return [_decode(dict(r)) for r in self.conn.execute(sql, params)]
+
+    def rows_after(self, after_id: int, limit: int = 2000) -> list[dict[str, Any]]:
+        """Oldest-first messages with id > after_id (used for the live feed)."""
+        rows = self.conn.execute(
+            "SELECT * FROM messages WHERE id > ? ORDER BY id LIMIT ?", (after_id, limit)
+        )
+        return [_decode(dict(r)) for r in rows]
+
+    def max_id(self) -> int:
+        return self.conn.execute("SELECT COALESCE(MAX(id), 0) FROM messages").fetchone()[0]
+
+    def _iter_export(self, filters: dict[str, Any] | None) -> Iterable[str]:
+        where, params = build_where(filters or {})
+        sql = "SELECT * FROM messages"
+        if where:
+            sql += " WHERE " + " AND ".join(where)
+        sql += " ORDER BY id"
+        for row in self.conn.execute(sql, params):
+            yield json.dumps(_decode(dict(row)), separators=(",", ":")) + "\n"
+
+    def export_jsonl(self, path: Path, filters: dict[str, Any] | None = None) -> int:
+        """Write matching messages, oldest first, as JSON Lines to a file."""
         path.parent.mkdir(parents=True, exist_ok=True)
         written = 0
         with path.open("w", encoding="utf-8") as fh:
-            for row in self.conn.execute("SELECT * FROM messages ORDER BY id"):
-                record = dict(row)
-                for key in ("relays", "detail"):
-                    if record.get(key):
-                        record[key] = json.loads(record[key])
-                fh.write(json.dumps(record, separators=(",", ":")) + "\n")
+            for line in self._iter_export(filters):
+                fh.write(line)
                 written += 1
         return written
+
+    def export_jsonl_bytes(self, filters: dict[str, Any] | None = None) -> bytes:
+        """Matching messages as JSON Lines, for a browser download."""
+        return "".join(self._iter_export(filters)).encode("utf-8")
+
+
+def _decode(record: dict[str, Any]) -> dict[str, Any]:
+    for key in ("relays", "detail"):
+        if record.get(key):
+            record[key] = json.loads(record[key])
+    return record
+
+
+def build_where(filters: dict[str, Any]) -> tuple[list[str], list[Any]]:
+    """Translate panel filters into a parameterised WHERE clause."""
+    where: list[str] = []
+    params: list[Any] = []
+    if ieee := filters.get("ieee"):
+        where.append("(src_ieee = ? OR dst_ieee = ?)")
+        params += [ieee, ieee]
+    if direction := filters.get("direction"):
+        where.append("direction = ?")
+        params.append(direction)
+    if kinds := filters.get("kinds"):
+        where.append(f"kind IN ({', '.join('?' for _ in kinds)})")
+        params += list(kinds)
+    if filters.get("failed_only"):
+        where.append("status = 'failed'")
+    if (cluster := filters.get("cluster")) is not None:
+        where.append("cluster = ?")
+        params.append(int(cluster))
+    if filters.get("hide_loopback", True):
+        where.append("(ezsp_type IS NULL OR ezsp_type NOT LIKE '%LOOPBACK%')")
+    if (since := filters.get("since")) is not None:
+        where.append("ts >= ?")
+        params.append(float(since))
+    if text := (filters.get("text") or "").strip():
+        like = f"%{text}%"
+        where.append(
+            "(cluster_name LIKE ? OR command_name LIKE ? OR payload_hex LIKE ? "
+            "OR src_ieee LIKE ? OR dst_ieee LIKE ? OR status_name LIKE ?)"
+        )
+        params += [like] * 6
+    return where, params

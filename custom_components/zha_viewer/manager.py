@@ -31,6 +31,7 @@ from .const import (
     WATCHDOG_INTERVAL_SECONDS,
 )
 from .listener import EzspListener, RawFrame
+from .names import Namer
 from .records import Context, convert
 from .store import MessageStore
 
@@ -62,10 +63,16 @@ class CaptureManager:
         self._db = ThreadPoolExecutor(max_workers=1, thread_name_prefix="zha_viewer_db")
         self._unsubs: list[CALLBACK_TYPE] = []
         self._status_listeners: list[Callable[[], None]] = []
+        self._row_subscribers: list[Callable[[list[dict[str, Any]]], None]] = []
+        self._last_pushed_id = 0
+        self.namer: Namer | None = None
 
     # -- lifecycle ---------------------------------------------------------
     async def async_start(self) -> None:
         await self._run_db(self.store.open)
+        # Importing zigpy's cluster tables takes a moment: do it off the loop.
+        self.namer = await self._run_db(Namer)
+        self._last_pushed_id = await self._run_db(self.store.max_id)
         self._unsubs.append(
             async_track_time_interval(
                 self.hass,
@@ -109,12 +116,70 @@ class CaptureManager:
     async def async_clear(self) -> None:
         await self._run_db(self.store.clear)
 
-    async def async_export(self) -> dict[str, Any]:
+    async def async_export(self, filters: dict[str, Any] | None = None) -> dict[str, Any]:
         await self._async_flush()
         stamp = dt_util.now().strftime("%Y%m%d_%H%M%S")
         path = Path(self.hass.config.path(EXPORT_DIR, f"export_{stamp}.jsonl"))
-        rows = await self._run_db(self.store.export_jsonl, path)
+        rows = await self._run_db(self.store.export_jsonl, path, filters)
         return {"path": str(path), "rows": rows}
+
+    async def async_export_bytes(self, filters: dict[str, Any] | None) -> bytes:
+        await self._async_flush()
+        return await self._run_db(self.store.export_jsonl_bytes, filters)
+
+    async def async_query(
+        self, filters: dict[str, Any], before_id: int | None, limit: int
+    ) -> list[dict[str, Any]]:
+        return await self._run_db(self.store.query, filters, before_id, limit)
+
+    @callback
+    def add_row_subscriber(
+        self, cb: Callable[[list[dict[str, Any]]], None]
+    ) -> CALLBACK_TYPE:
+        """Call cb with each batch of newly stored rows (oldest first)."""
+        self._row_subscribers.append(cb)
+
+        @callback
+        def _remove() -> None:
+            if cb in self._row_subscribers:
+                self._row_subscribers.remove(cb)
+
+        return _remove
+
+    @callback
+    def device_directory(self) -> dict[str, dict[str, Any]]:
+        """IEEE -> name, area, model and role, from ZHA and the device registry."""
+        from homeassistant.helpers import area_registry as ar, device_registry as dr
+
+        out: dict[str, dict[str, Any]] = {}
+        try:
+            from homeassistant.components.zha.helpers import get_zha_gateway
+
+            app = get_zha_gateway(self.hass).application_controller
+        except Exception:  # noqa: BLE001
+            return out
+        dev_reg = dr.async_get(self.hass)
+        area_reg = ar.async_get(self.hass)
+        for device in list(app.devices.values()):
+            ieee = str(device.ieee)
+            entry = dev_reg.async_get_device(connections={(dr.CONNECTION_ZIGBEE, ieee)})
+            area = None
+            if entry is not None and entry.area_id:
+                area_entry = area_reg.async_get_area(entry.area_id)
+                area = area_entry.name if area_entry else None
+            node_desc = getattr(device, "node_desc", None)
+            role = getattr(getattr(node_desc, "logical_type", None), "name", None)
+            name = (entry.name_by_user or entry.name) if entry is not None else None
+            out[ieee] = {
+                "name": name or device.model or ieee,
+                "area": area,
+                "manufacturer": device.manufacturer,
+                "model": device.model,
+                "nwk": int(device.nwk),
+                "role": role,
+                "device_id": entry.id if entry is not None else None,
+            }
+        return out
 
     async def async_summary(self) -> dict[str, Any]:
         summary = await self._run_db(self.store.summary)
@@ -267,12 +332,21 @@ class CaptureManager:
             return
         ctx = self._context()
         try:
-            await self._run_db(_convert_and_insert, self.store, raw, ctx)
+            last_id = await self._run_db(_convert_and_insert, self.store, raw, ctx)
         except Exception:  # noqa: BLE001
             _LOGGER.exception("ZHA Viewer failed to store %d frames", len(raw))
+            return
+        if not self._row_subscribers:
+            self._last_pushed_id = last_id  # nobody listening: don't build a backlog
+            return
+        rows = await self._run_db(self.store.rows_after, self._last_pushed_id)
+        if rows:
+            self._last_pushed_id = rows[-1]["id"]
+            for cb in list(self._row_subscribers):
+                cb(rows)
 
     def _context(self) -> Context:
-        ctx = Context()
+        ctx = Context(namer=self.namer)
         try:
             from homeassistant.components.zha.helpers import get_zha_gateway
 
@@ -289,6 +363,12 @@ class CaptureManager:
     async def _run_db(self, func: Callable[..., Any], *args: Any) -> Any:
         return await self.hass.loop.run_in_executor(self._db, func, *args)
 
+    @callback
+    def notify_status(self) -> None:
+        """Tell status listeners (the switch) to refresh."""
+        for cb in list(self._status_listeners):
+            cb()
+
     def _set_status(self, status: str, detail: str = "") -> None:
         if (status, detail) == (self.status, self.status_detail):
             return
@@ -298,7 +378,9 @@ class CaptureManager:
 
 
 def _convert_and_insert(store: MessageStore, raw: list[RawFrame], ctx: Context) -> int:
-    return store.insert_many(convert(frame, ctx) for frame in raw)
+    """Store the frames and return the newest message id."""
+    store.insert_many(convert(frame, ctx) for frame in raw)
+    return store.max_id()
 
 
 def _is_running(ezsp: Any) -> bool:

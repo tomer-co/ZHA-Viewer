@@ -24,6 +24,16 @@ then add the integration as in step 4.
 
 ## Using it
 
+Open **Zigbee Traffic** in the sidebar (admins only):
+- **Live log** of every message, newest first, with device names, cluster and command names, LQI/RSSI and
+  delivery status. Failed messages are shown in red.
+- **Filters:** device, direction, type (messages / routing / joins), failed only, hide loopback (the
+  coordinator hearing its own broadcasts), and a search over cluster, command, payload and IEEE.
+- **Pause** freezes the list while you read; new messages are counted and added when you resume.
+- **Click a row** for every field and the raw payload in hex.
+- **Export** downloads the messages that match the current filters as JSON Lines.
+
+Also available outside the panel:
 - **Capture on/off:** the `switch.zha_viewer_capture` entity. Off removes the radio listener
   completely. Its `status` attribute shows `capturing`, `waiting_for_zha`, `unsupported_radio` or `error`.
 - **Export:** call the `zha_viewer.export` action. It writes `/config/zha_viewer/export_<time>.jsonl`
@@ -43,6 +53,7 @@ then add the integration as in step 4.
 
 ```
 python -m unittest discover -s tests -v     # tests that don't need Home Assistant
+cd frontend; npm install; npm run build      # rebuild the panel (output is committed)
 .\scripts\deploy.ps1                          # copy to HA over the Samba share add-on
 ```
 

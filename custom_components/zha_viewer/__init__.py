@@ -15,9 +15,12 @@ from homeassistant.core import (
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
+from homeassistant.loader import async_get_integration
 
+from . import websocket_api
 from .const import DOMAIN
 from .manager import CaptureManager
+from .panel import async_register_panel, async_unregister_panel
 
 PLATFORMS = [Platform.SWITCH]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -48,6 +51,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         supports_response=SupportsResponse.OPTIONAL,
     )
     hass.services.async_register(DOMAIN, "clear", _clear, schema=vol.Schema({}))
+    websocket_api.async_register(hass)
     return True
 
 
@@ -57,12 +61,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ZhaViewerConfigEntry) ->
     entry.runtime_data = manager
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    integration = await async_get_integration(hass, DOMAIN)
+    await async_register_panel(hass, str(integration.version))
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ZhaViewerConfigEntry) -> bool:
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
+        async_unregister_panel(hass)
         await entry.runtime_data.async_stop()
     return unloaded
 

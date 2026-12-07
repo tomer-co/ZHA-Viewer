@@ -37,6 +37,8 @@ COLUMNS: tuple[str, ...] = (
     "manufacturer",
     "tsn",
     "command_id",
+    "cluster_name",
+    "command_name",
     "payload_hex",
     "payload_len",
     "lqi",
@@ -57,6 +59,7 @@ class Context:
     nwk_to_ieee: dict[int, str] = field(default_factory=dict)
     coordinator_nwk: int | None = 0x0000
     coordinator_ieee: str | None = None
+    namer: Any = None  # names.Namer, optional
 
 
 def _int(value: Any) -> int | None:
@@ -281,6 +284,8 @@ def convert(raw: RawFrame, ctx: Context) -> dict[str, Any]:
             _join(row, args, ctx)
         else:
             row.update(kind="unknown", detail=json.dumps({"frame": frame_name}))
+        if ctx.namer is not None:
+            ctx.namer.name_row(row)
     except Exception as err:  # noqa: BLE001 - keep the evidence instead of losing it
         row.update(
             kind="decode_error",
