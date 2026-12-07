@@ -57,6 +57,9 @@ cd frontend; npm install; npm run build      # rebuild the panel (output is comm
 .\scripts\deploy.ps1                          # copy to HA over the Samba share add-on
 ```
 
+The integration icon is drawn in `assets/icon.svg`. The PNGs in `custom_components/zha_viewer/brand/`
+are rendered from it: 256 and 512 px, plus `dark_` versions with a light handle for dark themes.
+
 ## Removal
 Delete the integration in **Settings → Devices & services**. The radio listener is removed at once.
 Then uninstall it in the Marketplace, or delete the folder.

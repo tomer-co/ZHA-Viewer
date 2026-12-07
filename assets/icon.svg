@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- ZHA Viewer icon: a Zigbee-style Z mark under a magnifying glass. Source for brand/*.png. -->
+  <defs>
+    <clipPath id="lens"><circle cx="330" cy="330" r="92"/></clipPath>
+  </defs>
+
+  <!-- Disc with the Z -->
+  <circle cx="214" cy="214" r="190" fill="#E8174A"/>
+  <path fill="#FFFFFF"
+        d="M104 112 H330 L172 280 H330 V320 H96 L254 152 H104 Z"/>
+
+  <!-- Magnifying glass -->
+  <line x1="398" y1="398" x2="476" y2="476" stroke="#263238" stroke-width="46" stroke-linecap="round"/>
+  <circle cx="330" cy="330" r="92" fill="#FFFFFF"/>
+  <g clip-path="url(#lens)">
+    <!-- Messages seen through the lens -->
+    <rect x="268" y="286" width="124" height="18" rx="9" fill="#E8174A"/>
+    <rect x="268" y="321" width="90"  height="18" rx="9" fill="#90A4AE"/>
+    <rect x="268" y="356" width="108" height="18" rx="9" fill="#90A4AE"/>
+  </g>
+  <circle cx="330" cy="330" r="92" fill="none" stroke="#263238" stroke-width="28"/>
+</svg>
