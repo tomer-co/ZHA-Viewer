@@ -150,11 +150,44 @@ class CorrelatorTests(unittest.TestCase):
         self.assertTrue(expects_reply(b.tx(1, "01150000")))  # cluster command, default response wanted
         self.assertFalse(expects_reply(b.tx(1, "11150000")))  # ... unless disabled
 
+    def test_optional_request_unanswered_is_not_a_problem(self) -> None:
+        # ZHA's network scan: a plug that never answers Mgmt_Rtg_req (delivered, retried twice).
+        tries = [self.b.tx(t, "1300", cluster=0x0032, profile=0) for t in (0.0, 6.3, 12.5)]
+        self.c.process(tries, 13)
+        self.c.process([], 60)
+        self.assertEqual([issues(r) for r in tries], [set(), set(), set()])
+        self.assertEqual(tries[2]["first_id"], tries[0]["id"])
+
+    def test_optional_request_flagged_once_the_device_answered(self) -> None:
+        req = self.b.tx(0.0, "1300", cluster=0x0032, profile=0)
+        self.c.process([req, self.b.rx(0.03, "130000", cluster=0x8032, profile=0)], 1)
+        later = [self.b.tx(t, "1400", cluster=0x0032, profile=0) for t in (100.0, 106.0)]
+        self.c.process(later, 107)
+        self.c.process([], 140)
+        self.assertEqual(issues(later[1]), {"retry", "no_reply"})
+
+    def test_burst(self) -> None:
+        # The no-neutral switch from the capture: "off" every 0.3 s with a new TSN each time.
+        normal = [self.b.rx(t * 78.0, f"18{t:02x}0a00001000", cluster=0x0006) for t in range(3)]
+        self.c.process(normal, 200)
+        storm = [self.b.rx(300 + i * 0.3, f"18{i % 256:02x}0a00001000", cluster=0x0006) for i in range(100)]
+        changed = self.c.process(storm[:59], 318)
+        self.assertFalse(any(issues(r) for r in storm[:59]))
+        changed = self.c.process(storm[59:], 330)
+        self.assertTrue(all(issues(r) == {"burst"} for r in storm))
+        self.assertEqual(len(changed), 59)  # the earlier part of the storm is updated
+        self.assertFalse(any(issues(r) for r in normal))
+        # Replies (e.g. to ZHA's reads) don't count towards a burst.
+        c = Correlator()
+        replies = [self.b.rx(i * 0.3, f"18{i % 256:02x}0100000010", cluster=0x0006) for i in range(100)]
+        c.process(replies, 31)
+        self.assertFalse(any(issues(r) for r in replies))
+
     def test_memory_is_released(self) -> None:
         for i in range(100):
             self.c.process([self.b.rx(float(i), f"18{i % 256:02x}0a0000")], float(i))
         self.c.process([], 1000.0)
-        self.assertFalse(self.c._rx_by_tsn or self.c._rx_seen or self.c._order)  # noqa: SLF001
+        self.assertFalse(self.c._rx_by_tsn or self.c._rx_seen or self.c._order or self.c._recent)  # noqa: SLF001
 
 
 class StoreLinkTests(unittest.TestCase):

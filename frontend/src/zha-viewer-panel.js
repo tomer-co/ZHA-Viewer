@@ -38,9 +38,20 @@ const ISSUES = {
       'Turn on "Record outgoing message contents" for exact matching.',
   },
   delivery_failed: { label: "failed", text: "Sending failed and nothing came back from the device." },
-  no_reply: { label: "no reply", text: "Delivered, but the expected reply didn't arrive within 20 seconds." },
+  no_reply: {
+    label: "no reply",
+    text:
+      "Delivered, but the expected reply didn't arrive within 20 seconds. Requests many devices don't support " +
+      "(routing and binding tables) are only flagged if the device has answered one before.",
+  },
   retry: { label: "retry", text: "The same message was sent again (same destination, transaction number and contents)." },
   duplicate: { label: "duplicate", text: "The same message was received again (same source, transaction number and contents)." },
+  burst: {
+    label: "burst",
+    text:
+      "The device sent 60 or more messages of its own within a minute (normal devices send at most about 25). " +
+      "Usually a firmware fault or a device that keeps restarting.",
+  },
 };
 
 const issueList = (row) => (row.issues || "").split(",").filter(Boolean);
@@ -1020,7 +1031,8 @@ class ZhaViewerPanel extends LitElement {
       background: var(--warning-color, #ffa600);
     }
     .badge.issue-delivery_failed,
-    .badge.issue-no_reply {
+    .badge.issue-no_reply,
+    .badge.issue-burst {
       background: var(--error-color, #db4437);
     }
     .badge.issue-retry,

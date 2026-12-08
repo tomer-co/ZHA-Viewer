@@ -21,6 +21,13 @@ Issues (stored as ",name,name," in the `issues` column):
 - retry:           the same message (destination, TSN, contents) was sent again.
 - duplicate:       the same message (source, TSN, contents) was received again, or the
                    same join was reported twice.
+- burst:           the device sent at least BURST_COUNT messages of its own (not replies)
+                   within BURST_WINDOW: typically a firmware fault or a reboot loop.
+
+Some requests are optional for devices to support (OPTIONAL_REPLY_ZDO, such as the
+routing table request of ZHA's network scan). Many routers never answer them, so a
+missing reply, and the retries it causes, are only flagged for a device that has
+answered that request before.
 """
 
 from __future__ import annotations
@@ -34,7 +41,8 @@ DELIVERY_FAILED = "delivery_failed"
 NO_REPLY = "no_reply"
 RETRY = "retry"
 DUPLICATE = "duplicate"
-ISSUES = (ACK_LOST, ACK_LOST_LIKELY, DELIVERY_FAILED, NO_REPLY, RETRY, DUPLICATE)
+BURST = "burst"
+ISSUES = (ACK_LOST, ACK_LOST_LIKELY, DELIVERY_FAILED, NO_REPLY, RETRY, DUPLICATE, BURST)
 
 REPLY_TIMEOUT = 20.0  # seconds after the send was confirmed
 ANSWER_WINDOW = 12.0  # how long before the "sent" record a reply may arrive
@@ -42,11 +50,17 @@ HEURISTIC_WINDOW = 8.0  # without contents: same-cluster traffic before a failur
 RETRY_WINDOW = 60.0
 DUPLICATE_WINDOW = 30.0
 JOIN_DUPLICATE_WINDOW = 2.0
+# Normal devices peak at ~25 messages a minute; a firmware fault seen in the wild sent
+# one every 0.3 s for 2 minutes.
+BURST_COUNT = 60
+BURST_WINDOW = 60.0
 KEEP = 60.0  # how long received messages are kept for matching
 MAX_TRACKED = 20_000
 
 ZDO_PROFILE = 0x0000
 DEVICE_ANNOUNCE = 0x0013
+# ZDO requests that many devices don't implement and silently ignore.
+OPTIONAL_REPLY_ZDO = frozenset({0x0032, 0x0033})  # Mgmt_Rtg_req, Mgmt_Bind_req
 # ZCL global commands that have their own response, and the responses.
 GLOBAL_REQUESTS = frozenset({0x00, 0x02, 0x03, 0x06, 0x08, 0x0C, 0x0E, 0x0F, 0x11, 0x13, 0x15})
 GLOBAL_RESPONSES = frozenset({0x01, 0x04, 0x07, 0x09, 0x0B, 0x0D, 0x10, 0x12, 0x14, 0x16})
@@ -93,6 +107,17 @@ def expects_reply(row: dict[str, Any]) -> bool:
     return wants_default
 
 
+def is_own_message(row: dict[str, Any]) -> bool:
+    """Whether a received message was sent on the device's own initiative (not a reply)."""
+    if row.get("profile") == ZDO_PROFILE:
+        return (row.get("cluster") or 0) < 0x8000
+    return not (row.get("frame_kind") == "zcl_global" and row.get("command_id") in GLOBAL_RESPONSES)
+
+
+def is_optional_request(row: dict[str, Any]) -> bool:
+    return row.get("profile") == ZDO_PROFILE and row.get("cluster") in OPTIONAL_REPLY_ZDO
+
+
 def is_reply_to(request: dict[str, Any], reply: dict[str, Any]) -> bool:
     """Whether a received message can be the answer to a sent request (same TSN assumed)."""
     if reply.get("src_ieee") != request.get("dst_ieee"):
@@ -124,6 +149,10 @@ class Correlator:
         self._sent_seen: dict[tuple[Any, ...], dict[str, Any]] = {}
         self._rx_seen: dict[tuple[Any, ...], dict[str, Any]] = {}
         self._order: deque[tuple[float, str, Any]] = deque()
+        # ieee -> the device's own recent messages, for burst detection.
+        self._recent: dict[str, deque[dict[str, Any]]] = {}
+        # (ieee, cluster) of optional requests the device has answered.
+        self._answers_optional: set[tuple[str, int]] = set()
         self._changed: dict[int, dict[str, Any]] = {}
 
     # -- public --------------------------------------------------------------
@@ -153,6 +182,8 @@ class Correlator:
         src, tsn, ts = row.get("src_ieee"), row.get("tsn"), row["ts"]
         if src is None:
             return
+        if is_own_message(row):
+            self._check_burst(src, row)
         if tsn is not None and row.get("payload_hex"):
             signature = ("rx", src, row.get("cluster"), tsn, row["payload_hex"])
             first = self._rx_seen.get(signature)
@@ -173,6 +204,17 @@ class Correlator:
         if row.get("cluster") is not None:
             self._rx_by_cluster.setdefault((src, row["cluster"]), []).append(row)
             self._track(ts, "rx_by_cluster", (src, row["cluster"]))
+
+    def _check_burst(self, src: str, row: dict[str, Any]) -> None:
+        recent = self._recent.setdefault(src, deque())
+        recent.append(row)
+        while row["ts"] - recent[0]["ts"] > BURST_WINDOW:
+            recent.popleft()
+        if len(recent) >= BURST_COUNT:
+            for earlier in recent:
+                if not has_issue(earlier, BURST):
+                    add_issue(earlier, BURST)
+                    self._changed[earlier["id"]] = earlier
 
     def _join(self, row: dict[str, Any]) -> None:
         signature = ("join", row.get("src_ieee"), row.get("src_nwk"), row.get("status_name"))
@@ -200,7 +242,10 @@ class Correlator:
         signature = ("tx", dst, row.get("cluster"), tsn, row["payload_hex"])
         first = self._sent_seen.get(signature)
         if first is not None and ts - first["ts"] <= RETRY_WINDOW:
-            add_issue(row, RETRY)
+            # A delivered optional request is resent when unanswered: not a problem
+            # unless the device is known to answer it.
+            if first.get("status") == "failed" or not self._optional_unanswered(row):
+                add_issue(row, RETRY)
             row["first_id"] = first["id"]
         else:
             self._sent_seen[signature] = row
@@ -221,6 +266,13 @@ class Correlator:
             return
         self._pending[(dst, tsn)] = row
         self._track(ts, "pending", (dst, tsn))
+
+    def _optional_unanswered(self, request: dict[str, Any]) -> bool:
+        """An optional request to a device that has never answered it."""
+        return is_optional_request(request) and (
+            request.get("dst_ieee"),
+            request.get("cluster"),
+        ) not in self._answers_optional
 
     def _earlier_reply(self, request: dict[str, Any]) -> dict[str, Any] | None:
         """A reply that arrived before this send was confirmed (and isn't taken)."""
@@ -248,6 +300,8 @@ class Correlator:
     # -- helpers ---------------------------------------------------------------
     def _pair(self, request: dict[str, Any], reply: dict[str, Any], late: bool = False) -> None:
         request["pair_id"] = reply["id"]
+        if is_optional_request(request):
+            self._answers_optional.add((request["dst_ieee"], request["cluster"]))
         if reply.get("pair_id") is None:
             reply["pair_id"] = request["id"]
             self._changed[reply["id"]] = reply
@@ -262,9 +316,15 @@ class Correlator:
 
     def _expire(self, now: float) -> None:
         for request in list(self._pending.values()):
-            if now - request["ts"] > REPLY_TIMEOUT and not has_issue(request, NO_REPLY):
+            if (
+                now - request["ts"] > REPLY_TIMEOUT
+                and not has_issue(request, NO_REPLY)
+                and not self._optional_unanswered(request)
+            ):
                 add_issue(request, NO_REPLY)
                 self._changed[request["id"]] = request
+        for src in [s for s, recent in self._recent.items() if now - recent[-1]["ts"] > BURST_WINDOW]:
+            del self._recent[src]
         # Forget old entries (the deque is in time order).
         while self._order and (now - self._order[0][0] > KEEP or len(self._order) > MAX_TRACKED):
             ts, table, key = self._order.popleft()

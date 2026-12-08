@@ -38,8 +38,12 @@ Open **Zigbee Traffic** in the sidebar (admins only):
 - **Problems tab:** per-device totals of sent, received and failed messages, and these problems:
   - **ack lost:** sending failed, but the device answered, so only its acknowledgement was lost.
   - **failed:** sending failed and nothing came back.
-  - **no reply:** delivered, but the expected reply didn't arrive within 20 seconds.
+  - **no reply:** delivered, but the expected reply didn't arrive within 20 seconds. Many devices
+    ignore the routing and binding table requests of ZHA's network scan, so those are only flagged
+    for a device that has answered one before.
   - **retry / duplicate:** the same message sent again, or received again.
+  - **burst:** the device sent 60 or more messages of its own (not replies) within a minute,
+    usually a firmware fault or a device that keeps restarting.
 
   Requests and replies are matched exactly by transaction number when **Record outgoing message
   contents** is on. Without it, lost acknowledgements are only guessed (**ack lost?**) and missing
