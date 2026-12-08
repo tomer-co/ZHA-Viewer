@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 import logging
 from pathlib import Path
+import time
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -31,6 +32,7 @@ from .const import (
     WATCHDOG_INTERVAL_SECONDS,
 )
 from .listener import EzspListener, RawFrame
+from .correlate import Correlator
 from .decode import SCALE_ATTRIBUTES, Decoder
 from .names import Namer
 from .records import Context, convert
@@ -47,6 +49,7 @@ class CaptureManager:
         self.entry = entry
         self.listener = EzspListener()
         self.store = MessageStore(_max_bytes(entry.options))
+        self.correlator = Correlator()  # used only in the database thread
         self.enabled = False
         self.want_outgoing_payloads: bool = entry.options.get(
             CONF_OUTGOING_PAYLOADS, DEFAULT_OUTGOING_PAYLOADS
@@ -64,7 +67,10 @@ class CaptureManager:
         self._db = ThreadPoolExecutor(max_workers=1, thread_name_prefix="zha_viewer_db")
         self._unsubs: list[CALLBACK_TYPE] = []
         self._status_listeners: list[Callable[[], None]] = []
-        self._row_subscribers: list[Callable[[list[dict[str, Any]]], None]] = []
+        # Called with (new rows, earlier rows that changed).
+        self._row_subscribers: list[
+            Callable[[list[dict[str, Any]], list[dict[str, Any]]], None]
+        ] = []
         self._last_pushed_id = 0
         self.namer: Namer | None = None
         self.decoder: Decoder | None = None
@@ -117,18 +123,32 @@ class CaptureManager:
         await self.async_check()
 
     async def async_clear(self) -> None:
-        await self._run_db(self.store.clear)
+        await self._run_db(_clear, self.store, self.correlator)
 
     async def async_export(self, filters: dict[str, Any] | None = None) -> dict[str, Any]:
         await self._async_flush()
         stamp = dt_util.now().strftime("%Y%m%d_%H%M%S")
         path = Path(self.hass.config.path(EXPORT_DIR, f"export_{stamp}.jsonl"))
-        rows = await self._run_db(self.store.export_jsonl, path, filters)
+        rows = await self._run_db(self.store.export_jsonl, path, filters, self.device_names())
         return {"path": str(path), "rows": rows}
 
     async def async_export_bytes(self, filters: dict[str, Any] | None) -> bytes:
         await self._async_flush()
-        return await self._run_db(self.store.export_jsonl_bytes, filters)
+        return await self._run_db(self.store.export_jsonl_bytes, filters, self.device_names())
+
+    @callback
+    def device_names(self) -> dict[str, str]:
+        """IEEE -> display name, for exports."""
+        return {
+            ieee: "Coordinator" if info.get("role") == "Coordinator" else info["name"]
+            for ieee, info in self.device_directory().items()
+        }
+
+    async def async_problems(self, filters: dict[str, Any]) -> list[dict[str, Any]]:
+        return await self._run_db(self.store.problems, filters)
+
+    async def async_get(self, ids: list[int]) -> list[dict[str, Any]]:
+        return await self._run_db(self.store.get_many, ids)
 
     async def async_query(
         self, filters: dict[str, Any], before_id: int | None, limit: int
@@ -137,9 +157,9 @@ class CaptureManager:
 
     @callback
     def add_row_subscriber(
-        self, cb: Callable[[list[dict[str, Any]]], None]
+        self, cb: Callable[[list[dict[str, Any]], list[dict[str, Any]]], None]
     ) -> CALLBACK_TYPE:
-        """Call cb with each batch of newly stored rows (oldest first)."""
+        """Call cb with each batch of new rows (oldest first) and earlier rows that changed."""
         self._row_subscribers.append(cb)
 
         @callback
@@ -331,22 +351,29 @@ class CaptureManager:
     # -- flushing ----------------------------------------------------------
     async def _async_flush(self, _now: datetime | None = None) -> None:
         raw = self.listener.drain()
-        if not raw:
+        # Without new frames, still run while replies are awaited, to flag no_reply.
+        if not raw and not self.correlator.pending_count():
             return
-        ctx = self._context()
+        ctx = self._context() if raw else Context()
         try:
-            last_id = await self._run_db(_convert_and_insert, self.store, raw, ctx)
+            last_id, changed_ids = await self._run_db(
+                _convert_and_insert, self.store, self.correlator, raw, ctx
+            )
         except Exception:  # noqa: BLE001
             _LOGGER.exception("ZHA Viewer failed to store %d frames", len(raw))
             return
         if not self._row_subscribers:
             self._last_pushed_id = last_id  # nobody listening: don't build a backlog
             return
-        rows = await self._run_db(self.store.rows_after, self._last_pushed_id)
+        pushed_before = self._last_pushed_id
+        rows = await self._run_db(self.store.rows_after, pushed_before)
+        old_ids = [i for i in changed_ids if i <= pushed_before]
+        updates = await self._run_db(self.store.get_many, old_ids) if old_ids else []
         if rows:
             self._last_pushed_id = rows[-1]["id"]
+        if rows or updates:
             for cb in list(self._row_subscribers):
-                cb(rows)
+                cb(rows, updates)
 
     def _context(self) -> Context:
         ctx = Context(namer=self.namer, decoder=self.decoder)
@@ -381,10 +408,21 @@ class CaptureManager:
             cb()
 
 
-def _convert_and_insert(store: MessageStore, raw: list[RawFrame], ctx: Context) -> int:
-    """Store the frames and return the newest message id."""
-    store.insert_many(convert(frame, ctx) for frame in raw)
-    return store.max_id()
+def _convert_and_insert(
+    store: MessageStore, correlator: Correlator, raw: list[RawFrame], ctx: Context
+) -> tuple[int, list[int]]:
+    """Store the frames; return the newest id and the ids of earlier rows that changed."""
+    rows = [convert(frame, ctx) for frame in raw]
+    store.assign_ids(rows)
+    changed = correlator.process(rows, time.time())
+    store.insert_many(rows)
+    changed_ids = store.update_links(changed)
+    return store.max_id(), changed_ids
+
+
+def _clear(store: MessageStore, correlator: Correlator) -> None:
+    store.clear()
+    correlator.reset()
 
 
 def _device_scales(app: Any) -> dict[Any, dict[str, Any]]:

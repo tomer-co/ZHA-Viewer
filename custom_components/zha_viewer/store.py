@@ -12,6 +12,7 @@ from pathlib import Path
 import sqlite3
 from typing import Any
 
+from .correlate import ISSUES, UPDATE_COLUMNS
 from .records import COLUMNS
 
 MEMORY = ":memory:"
@@ -36,6 +37,7 @@ _COLUMN_TYPES = {
     "summary": "TEXT",
     "decode_status": "TEXT",
     "decoded": "TEXT",
+    "issues": "TEXT",
 }
 
 _SCHEMA = (
@@ -49,10 +51,14 @@ _INDEXES = (
     "CREATE INDEX IF NOT EXISTS ix_dst ON messages(dst_ieee)",
     "CREATE INDEX IF NOT EXISTS ix_status ON messages(status)",
     "CREATE INDEX IF NOT EXISTS ix_kind ON messages(kind)",
+    "CREATE INDEX IF NOT EXISTS ix_issues ON messages(issues) WHERE issues IS NOT NULL",
 )
 _INSERT = (
-    f"INSERT INTO messages ({', '.join(COLUMNS)}) "
-    f"VALUES ({', '.join('?' for _ in COLUMNS)})"
+    f"INSERT INTO messages (id, {', '.join(COLUMNS)}) "
+    f"VALUES (?, {', '.join('?' for _ in COLUMNS)})"
+)
+_UPDATE = (
+    f"UPDATE messages SET {', '.join(f'{col} = ?' for col in UPDATE_COLUMNS)} WHERE id = ?"
 )
 
 
@@ -64,6 +70,7 @@ class MessageStore:
         self.path = path
         self.evicted = 0
         self._conn: sqlite3.Connection | None = None
+        self._last_id = 0  # ids keep growing, also after clear()
 
     # -- lifecycle ---------------------------------------------------------
     def open(self) -> None:
@@ -77,6 +84,7 @@ class MessageStore:
             conn.execute(stmt)
         conn.commit()
         self._conn = conn
+        self._last_id = self.max_id()
 
     def close(self) -> None:
         if self._conn is not None:
@@ -90,14 +98,36 @@ class MessageStore:
         return self._conn
 
     # -- writing -----------------------------------------------------------
+    def assign_ids(self, rows: list[dict[str, Any]]) -> None:
+        """Give rows their final id before they are stored (the correlator links them)."""
+        for row in rows:
+            self._last_id += 1
+            row["id"] = self._last_id
+
     def insert_many(self, rows: Iterable[dict[str, Any]]) -> int:
-        values = [tuple(row.get(col) for col in COLUMNS) for row in rows]
+        rows = list(rows)
+        if any(row.get("id") is None for row in rows):
+            self.assign_ids([row for row in rows if row.get("id") is None])
+        values = [(row["id"], *(row.get(col) for col in COLUMNS)) for row in rows]
         if not values:
             return 0
         with self.conn:
             self.conn.executemany(_INSERT, values)
         self._enforce_limit()
         return len(values)
+
+    def update_links(self, rows: Iterable[dict[str, Any]]) -> list[int]:
+        """Store the correlator's later changes to rows; return the ids that still exist."""
+        values = [(*(row.get(col) for col in UPDATE_COLUMNS), row["id"]) for row in rows]
+        if not values:
+            return []
+        with self.conn:
+            self.conn.executemany(_UPDATE, values)
+        ids = [v[-1] for v in values]
+        found = self.conn.execute(
+            f"SELECT id FROM messages WHERE id IN ({', '.join('?' for _ in ids)})", ids
+        ).fetchall()
+        return [r[0] for r in found]
 
     def clear(self) -> None:
         with self.conn:
@@ -147,12 +177,18 @@ class MessageStore:
         undecoded = conn.execute(
             "SELECT COUNT(*) FROM messages WHERE decode_status IN ('partial', 'raw')"
         ).fetchone()[0]
+        issue_counts = conn.execute(
+            "SELECT "
+            + ", ".join(f"SUM(issues LIKE '%,{name},%')" for name in ISSUES)
+            + " FROM messages WHERE issues IS NOT NULL"
+        ).fetchone()
         first, last = conn.execute("SELECT MIN(ts), MAX(ts) FROM messages").fetchone()
         return {
             "messages": sum(by_kind.values()),
             "by_kind": by_kind,
             "failed": failed,
             "undecoded": undecoded,
+            "issues": {name: count or 0 for name, count in zip(ISSUES, issue_counts, strict=True)},
             "first_ts": first,
             "last_ts": last,
             "used_bytes": self.used_bytes(),
@@ -186,31 +222,75 @@ class MessageStore:
         )
         return [_decode(dict(r)) for r in rows]
 
+    def get_many(self, ids: list[int]) -> list[dict[str, Any]]:
+        if not ids:
+            return []
+        rows = self.conn.execute(
+            f"SELECT * FROM messages WHERE id IN ({', '.join('?' for _ in ids)}) ORDER BY id",
+            list(ids),
+        )
+        return [_decode(dict(r)) for r in rows]
+
+    def problems(self, filters: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+        """Per-device delivery totals, for the Problems tab."""
+        filters = dict(filters or {})
+        where, params = build_where({"hide_loopback": filters.get("hide_loopback", True), "since": filters.get("since")})
+        issue_sums = ", ".join(f"SUM(issues LIKE '%,{name},%') AS {name}" for name in ISSUES)
+        sql = (
+            "SELECT CASE WHEN direction = 'out' THEN dst_ieee ELSE src_ieee END AS ieee, "
+            "SUM(kind = 'tx') AS sent, SUM(kind = 'rx') AS received, "
+            "SUM(kind = 'tx' AND status = 'failed') AS failed, "
+            "SUM(kind = 'route_error') AS route_errors, SUM(kind = 'join') AS joins, "
+            f"{issue_sums}, "
+            "CAST(AVG(CASE WHEN latency_ms >= 0 THEN latency_ms END) AS INTEGER) AS avg_latency_ms, "
+            "MAX(latency_ms) AS max_latency_ms, "
+            "MAX(CASE WHEN direction = 'in' THEN ts END) AS last_heard "
+            "FROM messages"
+        )
+        if where:
+            sql += " WHERE " + " AND ".join(where)
+        sql += " GROUP BY 1 HAVING ieee IS NOT NULL"
+        return [dict(r) for r in self.conn.execute(sql, params)]
+
     def max_id(self) -> int:
         return self.conn.execute("SELECT COALESCE(MAX(id), 0) FROM messages").fetchone()[0]
 
-    def _iter_export(self, filters: dict[str, Any] | None) -> Iterable[str]:
+    def _iter_export(
+        self, filters: dict[str, Any] | None, names: dict[str, str] | None = None
+    ) -> Iterable[str]:
         where, params = build_where(filters or {})
         sql = "SELECT * FROM messages"
         if where:
             sql += " WHERE " + " AND ".join(where)
         sql += " ORDER BY id"
+        names = names or {}
         for row in self.conn.execute(sql, params):
-            yield json.dumps(_decode(dict(row)), separators=(",", ":")) + "\n"
+            record = _decode(dict(row))
+            if names:
+                record["src_name"] = names.get(record.get("src_ieee"))
+                record["dst_name"] = names.get(record.get("dst_ieee"))
+            yield json.dumps(record, separators=(",", ":"), ensure_ascii=False) + "\n"
 
-    def export_jsonl(self, path: Path, filters: dict[str, Any] | None = None) -> int:
+    def export_jsonl(
+        self,
+        path: Path,
+        filters: dict[str, Any] | None = None,
+        names: dict[str, str] | None = None,
+    ) -> int:
         """Write matching messages, oldest first, as JSON Lines to a file."""
         path.parent.mkdir(parents=True, exist_ok=True)
         written = 0
         with path.open("w", encoding="utf-8") as fh:
-            for line in self._iter_export(filters):
+            for line in self._iter_export(filters, names):
                 fh.write(line)
                 written += 1
         return written
 
-    def export_jsonl_bytes(self, filters: dict[str, Any] | None = None) -> bytes:
+    def export_jsonl_bytes(
+        self, filters: dict[str, Any] | None = None, names: dict[str, str] | None = None
+    ) -> bytes:
         """Matching messages as JSON Lines, for a browser download."""
-        return "".join(self._iter_export(filters)).encode("utf-8")
+        return "".join(self._iter_export(filters, names)).encode("utf-8")
 
 
 def _decode(record: dict[str, Any]) -> dict[str, Any]:
@@ -235,6 +315,12 @@ def build_where(filters: dict[str, Any]) -> tuple[list[str], list[Any]]:
         params += list(kinds)
     if filters.get("failed_only"):
         where.append("status = 'failed'")
+    if issue := filters.get("issue"):
+        if issue == "any":
+            where.append("issues IS NOT NULL")
+        elif issue in ISSUES:
+            where.append("issues LIKE ?")
+            params.append(f"%,{issue},%")
     if filters.get("undecoded"):
         where.append("decode_status IN ('partial', 'raw')")
     if (cluster := filters.get("cluster")) is not None:

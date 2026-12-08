@@ -16,6 +16,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
+from .correlate import ISSUES
 from .manager import CaptureManager
 
 FILTERS_SCHEMA = vol.Schema(
@@ -25,6 +26,7 @@ FILTERS_SCHEMA = vol.Schema(
         vol.Optional("kinds"): vol.Any(None, [str]),
         vol.Optional("failed_only"): bool,
         vol.Optional("undecoded"): bool,
+        vol.Optional("issue"): vol.Any(None, vol.In(["any", *ISSUES])),
         vol.Optional("cluster"): vol.Any(None, vol.Coerce(int)),
         vol.Optional("hide_loopback"): bool,
         vol.Optional("since"): vol.Any(None, vol.Coerce(float)),
@@ -57,6 +59,8 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_subscribe)
     websocket_api.async_register_command(hass, ws_set_capture)
     websocket_api.async_register_command(hass, ws_clear)
+    websocket_api.async_register_command(hass, ws_problems)
+    websocket_api.async_register_command(hass, ws_get)
     hass.http.register_view(ExportView())
 
 
@@ -110,8 +114,10 @@ def ws_subscribe(
         return
 
     @callback
-    def _forward(rows: list[dict[str, Any]]) -> None:
-        connection.send_message(websocket_api.event_message(msg["id"], {"rows": rows}))
+    def _forward(rows: list[dict[str, Any]], updates: list[dict[str, Any]]) -> None:
+        connection.send_message(
+            websocket_api.event_message(msg["id"], {"rows": rows, "updates": updates})
+        )
 
     connection.subscriptions[msg["id"]] = manager.add_row_subscriber(_forward)
     connection.send_result(msg["id"])
@@ -141,6 +147,38 @@ async def ws_clear(
     if manager := _require_manager(hass, connection, msg):
         await manager.async_clear()
         connection.send_result(msg["id"])
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/problems",
+        vol.Optional("filters", default={}): FILTERS_SCHEMA,
+    }
+)
+@websocket_api.async_response
+async def ws_problems(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Per-device delivery totals."""
+    if manager := _require_manager(hass, connection, msg):
+        connection.send_result(msg["id"], await manager.async_problems(msg["filters"]))
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/get",
+        vol.Required("ids"): vol.All([vol.Coerce(int)], vol.Length(max=500)),
+    }
+)
+@websocket_api.async_response
+async def ws_get(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Messages by id (to follow a reply or retry link)."""
+    if manager := _require_manager(hass, connection, msg):
+        connection.send_result(msg["id"], await manager.async_get(msg["ids"]))
 
 
 class ExportView(HomeAssistantView):

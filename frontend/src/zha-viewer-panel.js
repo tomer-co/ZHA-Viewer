@@ -26,6 +26,25 @@ const KIND_SETS = {
   join: ["join"],
 };
 
+const ISSUES = {
+  ack_lost: {
+    label: "ack lost",
+    text: "Sending failed, but the device answered: it received the message and only its acknowledgement was lost.",
+  },
+  ack_lost_likely: {
+    label: "ack lost?",
+    text:
+      "Sending failed, but the device sent something on the same cluster meanwhile, so it probably received it. " +
+      'Turn on "Record outgoing message contents" for exact matching.',
+  },
+  delivery_failed: { label: "failed", text: "Sending failed and nothing came back from the device." },
+  no_reply: { label: "no reply", text: "Delivered, but the expected reply didn't arrive within 20 seconds." },
+  retry: { label: "retry", text: "The same message was sent again (same destination, transaction number and contents)." },
+  duplicate: { label: "duplicate", text: "The same message was received again (same source, transaction number and contents)." },
+};
+
+const issueList = (row) => (row.issues || "").split(",").filter(Boolean);
+
 const hex4 = (n) => (n == null ? "" : "0x" + n.toString(16).padStart(4, "0"));
 
 function fmtTime(ts) {
@@ -48,6 +67,10 @@ function matches(row, f) {
   if (f.direction && row.direction !== f.direction) return false;
   if (f.kinds && f.kinds.length && !f.kinds.includes(row.kind)) return false;
   if (f.failed_only && row.status !== "failed") return false;
+  if (f.issue) {
+    const list = issueList(row);
+    if (f.issue === "any" ? !list.length : !list.includes(f.issue)) return false;
+  }
   if (f.undecoded && row.decode_status !== "partial" && row.decode_status !== "raw") return false;
   if (f.cluster != null && row.cluster !== f.cluster) return false;
   if (f.hide_loopback !== false && row.ezsp_type && row.ezsp_type.includes("LOOPBACK")) return false;
@@ -77,6 +100,8 @@ class ZhaViewerPanel extends LitElement {
     _error: { state: true },
     _loading: { state: true },
     _hasOlder: { state: true },
+    _tab: { state: true },
+    _problems: { state: true },
   };
 
   constructor() {
@@ -90,6 +115,7 @@ class ZhaViewerPanel extends LitElement {
       kind: "",
       failed_only: false,
       undecoded: false,
+      issue: "",
       hide_loopback: true,
       text: "",
     };
@@ -99,6 +125,8 @@ class ZhaViewerPanel extends LitElement {
     this._error = "";
     this._loading = false;
     this._hasOlder = false;
+    this._tab = "messages";
+    this._problems = null;
     this._started = false;
     this._unsub = null;
     this._timer = null;
@@ -128,10 +156,13 @@ class ZhaViewerPanel extends LitElement {
     try {
       await Promise.all([this._loadDevices(), this._loadStatus()]);
       await this._reload();
-      this._unsub = await this.hass.connection.subscribeMessage((ev) => this._onRows(ev.rows), {
+      this._unsub = await this.hass.connection.subscribeMessage((ev) => this._onRows(ev.rows, ev.updates), {
         type: "zha_viewer/subscribe",
       });
-      this._timer = setInterval(() => this._loadStatus(), STATUS_POLL_MS);
+      this._timer = setInterval(() => {
+        this._loadStatus();
+        if (this._tab === "problems") this._loadProblems();
+      }, STATUS_POLL_MS);
       this._error = "";
     } catch (err) {
       this._error = err?.message || String(err);
@@ -158,6 +189,7 @@ class ZhaViewerPanel extends LitElement {
       kinds: KIND_SETS[f.kind] || null,
       failed_only: f.failed_only,
       undecoded: f.undecoded,
+      issue: f.issue || null,
       hide_loopback: f.hide_loopback,
       text: f.text || null,
     };
@@ -165,6 +197,17 @@ class ZhaViewerPanel extends LitElement {
 
   async _loadDevices() {
     this._devices = await this.hass.callWS({ type: "zha_viewer/devices" });
+  }
+
+  async _loadProblems() {
+    try {
+      this._problems = await this.hass.callWS({
+        type: "zha_viewer/problems",
+        filters: { hide_loopback: this._filters.hide_loopback },
+      });
+    } catch (err) {
+      this._error = err?.message || String(err);
+    }
   }
 
   async _loadStatus() {
@@ -208,7 +251,9 @@ class ZhaViewerPanel extends LitElement {
     }
   }
 
-  _onRows(rows) {
+  _onRows(rows, updates) {
+    if (updates?.length) this._applyUpdates(updates);
+    if (!rows?.length) return;
     const f = this._apiFilters();
     const fresh = rows.filter((r) => matches(r, f)).reverse(); // newest first
     if (!fresh.length) return;
@@ -221,6 +266,36 @@ class ZhaViewerPanel extends LitElement {
       return;
     }
     this._rows = [...fresh, ...this._rows].slice(0, MAX_ROWS);
+  }
+
+  /** Earlier rows changed: a reply was paired, or a request got no reply. */
+  _applyUpdates(updates) {
+    const byId = new Map(updates.map((u) => [u.id, u]));
+    const swap = (list) => (list.some((r) => byId.has(r.id)) ? list.map((r) => byId.get(r.id) || r) : list);
+    this._rows = swap(this._rows);
+    this._pending = swap(this._pending);
+    if (this._selected && byId.has(this._selected.id)) this._selected = byId.get(this._selected.id);
+  }
+
+  async _select(id) {
+    let row = this._rows.find((r) => r.id === id) || this._pending.find((r) => r.id === id);
+    if (!row) {
+      const found = await this.hass.callWS({ type: "zha_viewer/get", ids: [id] });
+      row = found[0];
+    }
+    if (row) this._selected = row;
+    else this._error = `Message #${id} is no longer stored.`;
+  }
+
+  _setTab(tab) {
+    this._tab = tab;
+    if (tab === "problems") this._loadProblems();
+  }
+
+  _showDeviceProblems(ieee) {
+    this._filters = { ...this._filters, ieee, issue: "any" };
+    this._tab = "messages";
+    this._reload();
   }
 
   // --- actions ------------------------------------------------------------
@@ -331,10 +406,13 @@ class ZhaViewerPanel extends LitElement {
       </div>
       <div class="content">
         ${this._error ? html`<div class="error">${this._error}</div>` : nothing}
-        ${this._renderStatus(s)} ${this._renderFilters()}
-        <div class="main ${this._selected ? "with-details" : ""}">
-          ${this._renderTable()} ${this._selected ? this._renderDetails(this._selected) : nothing}
-        </div>
+        ${this._renderStatus(s)} ${this._renderTabs(s)}
+        ${this._tab === "problems"
+          ? this._renderProblems()
+          : html`${this._renderFilters()}
+              <div class="main ${this._selected ? "with-details" : ""}">
+                ${this._renderTable()} ${this._selected ? this._renderDetails(this._selected) : nothing}
+              </div>`}
       </div>
     `;
   }
@@ -373,6 +451,91 @@ class ZhaViewerPanel extends LitElement {
     `;
   }
 
+  _renderTabs(s) {
+    const problems = s?.issues ? Object.values(s.issues).reduce((a, b) => a + b, 0) : 0;
+    return html`
+      <div class="tabs">
+        <button class="tab ${this._tab === "messages" ? "active" : ""}" @click=${() => this._setTab("messages")}>
+          Messages
+        </button>
+        <button class="tab ${this._tab === "problems" ? "active" : ""}" @click=${() => this._setTab("problems")}>
+          Problems${problems ? html` <span class="count">${problems}</span>` : nothing}
+        </button>
+      </div>
+    `;
+  }
+
+  _renderProblems() {
+    const list = this._problems;
+    if (!list) return html`<div class="card">Loading…</div>`;
+    const totals = this._status?.issues || {};
+    const rows = list
+      .filter((p) => this._devices[p.ieee]?.role !== "Coordinator")
+      .map((p) => ({
+        ...p,
+        problems: Object.keys(ISSUES).reduce((a, k) => a + (p[k] || 0), 0),
+        rate: p.sent ? p.failed / p.sent : 0,
+      }))
+      .sort((a, b) => b.problems - a.problems || b.rate - a.rate || b.sent + b.received - (a.sent + a.received));
+    const pct = (v) => (v ? `${Math.round(v * 100)}%` : "");
+    const ago = (ts) => {
+      if (!ts) return "—";
+      const sec = Date.now() / 1000 - ts;
+      if (sec < 90) return `${Math.round(sec)} s ago`;
+      if (sec < 5400) return `${Math.round(sec / 60)} min ago`;
+      return `${(sec / 3600).toFixed(1)} h ago`;
+    };
+    return html`
+      <div class="card problems-intro">
+        ${Object.entries(ISSUES).map(
+          ([k, v]) => html`<span class="issue-sum" title=${v.text}
+            ><span class="badge issue-${k}">${v.label}</span> <b>${totals[k] || 0}</b></span
+          >`
+        )}
+        <div class="muted small">
+          Exact request/reply matching needs "Record outgoing message contents" (integration options); without it,
+          lost acknowledgements are only guessed ("ack lost?") and missing replies can't be detected. Click a device to
+          see its problem messages.
+        </div>
+      </div>
+      <div class="card table-wrap problems">
+        <table>
+          <thead>
+            <tr>
+              <th>Device</th>
+              <th class="num">Sent</th>
+              <th class="num">Received</th>
+              <th class="num">Failed</th>
+              <th class="num">Fail rate</th>
+              ${Object.entries(ISSUES)
+                .filter(([k]) => k !== "delivery_failed")
+                .map(([k, v]) => html`<th class="num" title=${v.text}>${v.label}</th>`)}
+              <th class="num" title="Average time from send confirmation to reply">Reply</th>
+              <th>Last heard</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows.map(
+              (p) => html`<tr class=${p.problems ? "has-problems" : ""} @click=${() => this._showDeviceProblems(p.ieee)}>
+                <td>${this._deviceName(p.ieee)}</td>
+                <td class="num">${p.sent || ""}</td>
+                <td class="num">${p.received || ""}</td>
+                <td class="num ${p.failed ? "bad" : ""}">${p.failed || ""}</td>
+                <td class="num ${p.rate >= 0.1 ? "bad" : ""}">${pct(p.rate)}</td>
+                ${Object.keys(ISSUES)
+                  .filter((k) => k !== "delivery_failed")
+                  .map((k) => html`<td class="num">${p[k] || ""}</td>`)}
+                <td class="num">${p.avg_latency_ms != null ? `${p.avg_latency_ms} ms` : ""}</td>
+                <td>${ago(p.last_heard)}</td>
+              </tr>`
+            )}
+          </tbody>
+        </table>
+        ${!rows.length ? html`<div class="empty">No messages yet.</div>` : nothing}
+      </div>
+    `;
+  }
+
   _renderFilters() {
     const f = this._filters;
     return html`
@@ -391,6 +554,13 @@ class ZhaViewerPanel extends LitElement {
         </select>
         <select .value=${f.kind} @change=${(e) => this._setFilter("kind", e.target.value)}>
           ${Object.entries(KIND_FILTERS).map(([v, l]) => html`<option value=${v} ?selected=${f.kind === v}>${l}</option>`)}
+        </select>
+        <select .value=${f.issue} @change=${(e) => this._setFilter("issue", e.target.value)}>
+          <option value="" ?selected=${!f.issue}>Any delivery</option>
+          <option value="any" ?selected=${f.issue === "any"}>Any problem</option>
+          ${Object.entries(ISSUES).map(
+            ([k, v]) => html`<option value=${k} ?selected=${f.issue === k}>Problem: ${v.label}</option>`
+          )}
         </select>
         <label><input type="checkbox" .checked=${f.failed_only} @change=${(e) => this._setFilter("failed_only", e.target.checked)} /> Failed only</label>
         <label title="Messages with unknown attributes, commands or bytes, to investigate"
@@ -460,7 +630,13 @@ class ZhaViewerPanel extends LitElement {
         <td class="data" title=${r.summary || ""}>${this._decodeMark(r)}${r.summary || ""}</td>
         <td class="num">${r.lqi ?? ""}</td>
         <td class="num">${r.rssi ?? ""}</td>
-        <td>${failed ? html`<span class="bad">${r.status_name || "failed"}</span>` : r.status === "ok" ? "ok" : ""}</td>
+        <td>
+          ${failed ? html`<span class="bad">${r.status_name || "failed"}</span>` : r.status === "ok" ? "ok" : ""}
+          ${issueList(r)
+            .filter((k) => k !== "delivery_failed")
+            .map((k) => html` <span class="badge issue-${k}" title=${ISSUES[k]?.text || k}>${ISSUES[k]?.label || k}</span>`)}
+          ${r.pair_id && r.latency_ms != null ? html`<span class="muted small"> ${r.latency_ms} ms</span>` : nothing}
+        </td>
       </tr>
     `;
   }
@@ -469,6 +645,29 @@ class ZhaViewerPanel extends LitElement {
     if (r.decode_status !== "partial" && r.decode_status !== "raw") return nothing;
     const issues = r.decoded?.issues?.join("\n") || "";
     return html`<span class="mark" title=${`Not fully decoded:\n${issues}`}>?</span>`;
+  }
+
+  _renderLinks(r) {
+    const list = issueList(r);
+    const pairLabel = r.direction === "out" ? (list.includes("ack_lost_likely") ? "Heard meanwhile" : "Reply") : "Request";
+    if (!list.length && !r.pair_id && !r.first_id) return nothing;
+    return html`
+      ${list.length
+        ? html`<ul class="problems-list">
+            ${list.map(
+              (k) => html`<li><span class="badge issue-${k}">${ISSUES[k]?.label || k}</span> ${ISSUES[k]?.text || ""}</li>`
+            )}
+          </ul>`
+        : nothing}
+      <div class="links">
+        ${r.pair_id
+          ? html`<a @click=${() => this._select(r.pair_id)}>${pairLabel} #${r.pair_id}</a>${r.latency_ms != null
+                ? html` <span class="muted">(${r.latency_ms} ms after the send was confirmed)</span>`
+                : nothing}`
+          : nothing}
+        ${r.first_id ? html`<a @click=${() => this._select(r.first_id)}>Original #${r.first_id}</a>` : nothing}
+      </div>
+    `;
   }
 
   _renderDecoded(r) {
@@ -550,7 +749,7 @@ class ZhaViewerPanel extends LitElement {
           <b>Message #${r.id}</b>
           <button @click=${() => (this._selected = null)}>Close</button>
         </div>
-        ${this._renderDecoded(r)}
+        ${this._renderLinks(r)} ${this._renderDecoded(r)}
         <div class="section-label">Message</div>
         <table class="kv">
           ${fields.map(([k, v]) => html`<tr><th>${k}</th><td>${v}</td></tr>`)}
@@ -783,6 +982,85 @@ class ZhaViewerPanel extends LitElement {
       margin: 6px 0 0;
       padding-left: 18px;
       color: var(--warning-color, #ffa600);
+    }
+    .tabs {
+      display: flex;
+      gap: 4px;
+      margin-bottom: -4px;
+    }
+    .tab {
+      border: none;
+      border-bottom: 2px solid transparent;
+      border-radius: 0;
+      color: var(--secondary-text-color);
+      padding: 6px 14px;
+    }
+    .tab.active {
+      color: var(--primary-color);
+      border-bottom-color: var(--primary-color);
+    }
+    .count {
+      background: var(--warning-color, #ffa600);
+      color: #fff;
+      border-radius: 10px;
+      padding: 0 6px;
+      font-size: 11px;
+    }
+    .badge {
+      display: inline-block;
+      padding: 0 6px;
+      border-radius: 8px;
+      font-size: 11px;
+      color: #fff;
+      background: var(--secondary-text-color);
+      font-style: normal;
+    }
+    .badge.issue-ack_lost,
+    .badge.issue-ack_lost_likely {
+      background: var(--warning-color, #ffa600);
+    }
+    .badge.issue-delivery_failed,
+    .badge.issue-no_reply {
+      background: var(--error-color, #db4437);
+    }
+    .badge.issue-retry,
+    .badge.issue-duplicate {
+      background: var(--info-color, #039be5);
+    }
+    .problems-intro {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 18px;
+      align-items: center;
+    }
+    .problems-intro .muted {
+      flex-basis: 100%;
+    }
+    .problems {
+      flex: 1;
+      min-height: 0;
+    }
+    .problems tbody tr.has-problems td:first-child {
+      font-weight: 500;
+    }
+    .problems-list {
+      margin: 0 0 8px;
+      padding-left: 0;
+      list-style: none;
+    }
+    .problems-list li {
+      margin-bottom: 4px;
+    }
+    .links {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 4px;
+    }
+    .links a {
+      color: var(--primary-color);
+      cursor: pointer;
+      text-decoration: underline;
     }
     .clickable {
       cursor: pointer;

@@ -52,6 +52,10 @@ COLUMNS: tuple[str, ...] = (
     "summary",  # one readable line from the decoded payload
     "decode_status",  # full | partial | raw | None (no payload)
     "decoded",  # JSON object: command, fields or attributes, issues
+    "issues",  # ",ack_lost,retry," etc. (correlate.py) or None
+    "pair_id",  # request <-> reply
+    "first_id",  # the original of a retry or duplicate
+    "latency_ms",  # reply time after the send was confirmed
 )
 
 
