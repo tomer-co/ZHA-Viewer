@@ -61,6 +61,8 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_clear)
     websocket_api.async_register_command(hass, ws_problems)
     websocket_api.async_register_command(hass, ws_get)
+    websocket_api.async_register_command(hass, ws_statistics)
+    websocket_api.async_register_command(hass, ws_health)
     hass.http.register_view(ExportView())
 
 
@@ -179,6 +181,35 @@ async def ws_get(
     """Messages by id (to follow a reply or retry link)."""
     if manager := _require_manager(hass, connection, msg):
         connection.send_result(msg["id"], await manager.async_get(msg["ids"]))
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/statistics",
+        vol.Optional("since"): vol.Any(None, vol.Coerce(float)),
+        vol.Optional("ieee"): vol.Any(None, str),
+    }
+)
+@websocket_api.async_response
+async def ws_statistics(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Traffic per device and over time, from the stored messages."""
+    if manager := _require_manager(hass, connection, msg):
+        result = await manager.async_statistics(msg.get("since"), msg.get("ieee"))
+        connection.send_result(msg["id"], result)
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/health"})
+@websocket_api.async_response
+async def ws_health(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Silent devices, rejoins and the coordinator counters."""
+    if manager := _require_manager(hass, connection, msg):
+        connection.send_result(msg["id"], await manager.async_health())
 
 
 class ExportView(HomeAssistantView):

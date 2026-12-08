@@ -84,6 +84,46 @@ function fmtClock(ts) {
   return sameDay ? time : `${d.toLocaleDateString([], { day: "numeric", month: "short" })} ${time}`;
 }
 
+function fmtInterval(seconds) {
+  if (seconds == null) return "";
+  if (seconds < 90) return `${Math.round(seconds)} s`;
+  if (seconds < 5400) return `${Math.round(seconds / 60)} min`;
+  return `${(seconds / 3600).toFixed(1)} h`;
+}
+
+function ago(ts) {
+  if (!ts) return "—";
+  return `${fmtInterval(Math.max(0, Date.now() / 1000 - ts))} ago`;
+}
+
+const fmtMs = (ms) => (ms == null ? "" : ms >= 10000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.round(ms)} ms`);
+
+function bucketLabel(seconds) {
+  if (seconds === 60) return "minute";
+  if (seconds === 3600) return "hour";
+  return seconds < 3600 ? `${seconds / 60} minutes` : `${seconds / 3600} hours`;
+}
+
+const pct = (v, digits = 0) => (v == null ? "" : `${(v * 100).toFixed(digits)}%`);
+const num = (v) => (v == null ? "" : v >= 100 ? Math.round(v).toString() : String(v));
+
+const STATS_WINDOWS = { 900: "Last 15 min", 3600: "Last hour", 21600: "Last 6 hours", 86400: "Last 24 hours", "": "All stored" };
+const STATS_POLL_TICKS = 3; // statistics refresh every third status poll (15 s)
+
+// Chart series colors (validated categorical slots 1-2, and the status color for failures).
+const CHART_COLORS = {
+  light: { received: "#257de0", sent: "#f47230", failed: "#dc3c3d" },
+  dark: { received: "#338ced", sent: "#e76624", failed: "#dc3c3d" },
+};
+
+const HEALTH_STATES = {
+  silent: { label: "silent", order: 0, text: "Quiet for much longer than usual" },
+  not_heard: { label: "not heard", order: 1, text: "Nothing received from it since capturing started" },
+  learning: { label: "learning", order: 2, text: "Not heard often enough yet to know its usual interval" },
+  ok: { label: "ok", order: 3, text: "Heard within its usual interval" },
+  not_capturing: { label: "—", order: 4, text: "Capture is off" },
+};
+
 const DEFAULT_FILTERS = Object.freeze({
   ieee: "",
   direction: "",
@@ -123,6 +163,13 @@ function matches(row, f) {
   return true;
 }
 
+/** A round axis maximum at or above the largest value, with a whole half (2, 4, 6, 8, 10 × 10^n). */
+function niceMax(value) {
+  const step = 10 ** Math.floor(Math.log10(value));
+  for (const m of [1, 2, 4, 6, 8, 10]) if (value <= m * step) return Math.max(2, m * step);
+  return value;
+}
+
 class ZhaViewerPanel extends LitElement {
   static properties = {
     hass: { attribute: false },
@@ -140,6 +187,13 @@ class ZhaViewerPanel extends LitElement {
     _hasOlder: { state: true },
     _tab: { state: true },
     _problems: { state: true },
+    _stats: { state: true },
+    _statsWindow: { state: true },
+    _statsDevice: { state: true },
+    _statsSort: { state: true },
+    _hover: { state: true },
+    _health: { state: true },
+    _allCounters: { state: true },
   };
 
   constructor() {
@@ -156,6 +210,14 @@ class ZhaViewerPanel extends LitElement {
     this._hasOlder = false;
     this._tab = "messages";
     this._problems = null;
+    this._stats = null;
+    this._statsWindow = "3600";
+    this._statsDevice = "";
+    this._statsSort = "messages";
+    this._hover = null;
+    this._health = null;
+    this._allCounters = false;
+    this._ticks = 0;
     this._started = false;
     this._unsub = null;
     this._timer = null;
@@ -183,14 +245,18 @@ class ZhaViewerPanel extends LitElement {
   async _start() {
     this._stop();
     try {
-      await Promise.all([this._loadDevices(), this._loadStatus()]);
+      await Promise.all([this._loadDevices(), this._loadStatus(), this._loadHealth()]);
       await this._reload();
       this._unsub = await this.hass.connection.subscribeMessage((ev) => this._onRows(ev.rows, ev.updates), {
         type: "zha_viewer/subscribe",
       });
       this._timer = setInterval(() => {
+        this._ticks += 1;
         this._loadStatus();
         if (this._tab === "problems") this._loadProblems();
+        if (this._tab === "statistics" && this._ticks % STATS_POLL_TICKS === 0) this._loadStats();
+        // The Health tab's badge counts silent devices: keep it fresh on every tab.
+        if (this._tab === "health" || this._ticks % 12 === 0) this._loadHealth();
       }, STATUS_POLL_MS);
       this._error = "";
     } catch (err) {
@@ -234,6 +300,27 @@ class ZhaViewerPanel extends LitElement {
         type: "zha_viewer/problems",
         filters: { hide_loopback: this._filters.hide_loopback },
       });
+    } catch (err) {
+      this._error = err?.message || String(err);
+    }
+  }
+
+  async _loadStats() {
+    try {
+      const since = this._statsWindow ? Date.now() / 1000 - Number(this._statsWindow) : null;
+      this._stats = await this.hass.callWS({
+        type: "zha_viewer/statistics",
+        since,
+        ieee: this._statsDevice || null,
+      });
+    } catch (err) {
+      this._error = err?.message || String(err);
+    }
+  }
+
+  async _loadHealth() {
+    try {
+      this._health = await this.hass.callWS({ type: "zha_viewer/health" });
     } catch (err) {
       this._error = err?.message || String(err);
     }
@@ -319,6 +406,28 @@ class ZhaViewerPanel extends LitElement {
   _setTab(tab) {
     this._tab = tab;
     if (tab === "problems") this._loadProblems();
+    if (tab === "statistics") this._loadStats();
+    if (tab === "health") {
+      this._loadHealth();
+      this._loadDevices(); // parents and link quality may have changed since the last scan
+    }
+  }
+
+  _setStatsWindow(value) {
+    this._statsWindow = value;
+    this._loadStats();
+  }
+
+  _setStatsDevice(ieee) {
+    this._statsDevice = this._statsDevice === ieee ? "" : ieee;
+    this._hover = null;
+    this._loadStats();
+  }
+
+  _showDeviceMessages(ieee) {
+    this._filters = { ...DEFAULT_FILTERS, ieee };
+    this._tab = "messages";
+    this._reload();
   }
 
   _showDeviceProblems(ieee) {
@@ -448,7 +557,11 @@ class ZhaViewerPanel extends LitElement {
         ${this._renderStatus(s)} ${this._renderTabs(s)}
         ${this._tab === "problems"
           ? this._renderProblems()
-          : html`${this._renderFilters()}
+          : this._tab === "statistics"
+            ? this._renderStatistics()
+            : this._tab === "health"
+              ? this._renderHealth()
+              : html`${this._renderFilters()}
               <div class="main ${this._selected ? "with-details" : ""}">
                 ${this._renderTable()} ${this._selected ? this._renderDetails(this._selected) : nothing}
               </div>`}
@@ -515,6 +628,14 @@ Stored messages: ${fmtDate(s.first_ts)} – ${fmtDate(s.last_ts)}`;
         <button class="tab ${this._tab === "problems" ? "active" : ""}" @click=${() => this._setTab("problems")}>
           Problems${problems ? html` <span class="count">${problems}</span>` : nothing}
         </button>
+        <button class="tab ${this._tab === "statistics" ? "active" : ""}" @click=${() => this._setTab("statistics")}>
+          Statistics
+        </button>
+        <button class="tab ${this._tab === "health" ? "active" : ""}" @click=${() => this._setTab("health")}>
+          Health${this._health?.silent?.length
+            ? html` <span class="count bad-count" title="Silent devices">${this._health.silent.length}</span>`
+            : nothing}
+        </button>
       </div>
     `;
   }
@@ -531,14 +652,6 @@ Stored messages: ${fmtDate(s.first_ts)} – ${fmtDate(s.last_ts)}`;
         rate: p.sent ? p.failed / p.sent : 0,
       }))
       .sort((a, b) => b.problems - a.problems || b.rate - a.rate || b.sent + b.received - (a.sent + a.received));
-    const pct = (v) => (v ? `${Math.round(v * 100)}%` : "");
-    const ago = (ts) => {
-      if (!ts) return "—";
-      const sec = Date.now() / 1000 - ts;
-      if (sec < 90) return `${Math.round(sec)} s ago`;
-      if (sec < 5400) return `${Math.round(sec / 60)} min ago`;
-      return `${(sec / 3600).toFixed(1)} h ago`;
-    };
     return html`
       <div class="card problems-intro">
         ${Object.entries(ISSUES).map(
@@ -575,7 +688,7 @@ Stored messages: ${fmtDate(s.first_ts)} – ${fmtDate(s.last_ts)}`;
                 <td class="num">${p.sent || ""}</td>
                 <td class="num">${p.received || ""}</td>
                 <td class="num ${p.failed ? "bad" : ""}">${p.failed || ""}</td>
-                <td class="num ${p.rate >= 0.1 ? "bad" : ""}">${pct(p.rate)}</td>
+                <td class="num ${p.rate >= 0.1 ? "bad" : ""}">${p.rate ? pct(p.rate) : ""}</td>
                 ${Object.keys(ISSUES)
                   .filter((k) => k !== "delivery_failed")
                   .map((k) => html`<td class="num">${p[k] || ""}</td>`)}
@@ -588,6 +701,372 @@ Stored messages: ${fmtDate(s.first_ts)} – ${fmtDate(s.last_ts)}`;
         ${!rows.length ? html`<div class="empty">No messages yet.</div>` : nothing}
       </div>
     `;
+  }
+
+  // --- statistics -----------------------------------------------------------
+  _coordinatorIeee() {
+    return Object.keys(this._devices).find((k) => this._devices[k].role === "Coordinator");
+  }
+
+  /** How a device reaches the coordinator, from ZHA's last network scan. */
+  _link(ieee) {
+    const d = this._devices[ieee];
+    if (!d) return { text: "", title: "" };
+    const scanned = Object.values(this._devices).some((x) => x.coordinator_lqi != null || x.parent);
+    if (d.parent) {
+      if (d.parent === this._coordinatorIeee())
+        return { text: "direct", title: `Child of the coordinator (link LQI ${d.parent_lqi ?? "?"})` };
+      return {
+        text: `via ${this._deviceName(d.parent)}`,
+        title: `Its parent is ${this._deviceName(d.parent)} (link LQI ${d.parent_lqi ?? "?"}). The coordinator measures the signal of the last router on the way, not of this device.`,
+      };
+    }
+    if (d.coordinator_lqi != null)
+      return { text: "neighbor", title: `In the coordinator's neighbor table (link LQI ${d.coordinator_lqi})` };
+    if (!scanned) return { text: "", title: "ZHA hasn't scanned the network yet" };
+    if (d.role === "Router")
+      return { text: "via routers", title: "Not a neighbor of the coordinator: its messages are relayed by other routers." };
+    return { text: "", title: "Parent not known from the last network scan" };
+  }
+
+  _renderStatistics() {
+    const st = this._stats;
+    if (!st) return html`<div class="card">Loading…</div>`;
+    const n = st.network;
+    const sel = this._statsDevice;
+    const hours = st.hours;
+    return html`<div class="page">
+      <div class="card filters">
+        <select @change=${(e) => this._setStatsWindow(e.target.value)}>
+          ${Object.entries(STATS_WINDOWS).map(
+            ([v, l]) => html`<option value=${v} ?selected=${this._statsWindow === v}>${l}</option>`
+          )}
+        </select>
+        <span class="muted small"
+          >${fmtClock(st.start)} – ${fmtClock(st.now)} (${fmtDuration(st.now - st.start)})${this._statsWindow &&
+          st.now - st.start < Number(this._statsWindow) - 60
+            ? " · only this much is stored"
+            : ""}</span
+        >
+        <span class="spacer"></span>
+        <span class="muted small">Click a device for its own chart and message types.</span>
+      </div>
+      <div class="tiles">
+        ${this._tile(num(n.per_hour) || n.messages, n.per_hour != null ? "messages / hour" : "messages", `${n.messages} messages: ${n.received} received, ${n.sent} sent`)}
+        ${this._tile(pct(n.fail_rate, 1) || "—", "of sends failed", `${n.failed} of ${n.sent} messages sent by the coordinator failed`, n.fail_rate >= 0.05)}
+        ${this._tile(
+          pct(n.read_share),
+          "is ZHA polling",
+          "Attribute reads ZHA sends to ask devices for values (the request and its reply), as a share of all traffic"
+        )}
+        ${this._tile(n.devices, "devices heard", "Devices that sent or received at least one message in this window")}
+      </div>
+      <div class="card chart-card">
+        <div class="chart-head">
+          <b>${sel ? this._deviceName(sel) : "All devices"}</b>
+          <span class="muted small">messages per ${bucketLabel(st.bucket_seconds)}</span>
+          ${sel
+            ? html`<button class="small-btn" @click=${() => this._setStatsDevice(sel)}>All devices</button>
+                <button class="small-btn" @click=${() => this._showDeviceMessages(sel)}>Show messages</button>`
+            : nothing}
+          <span class="spacer"></span>
+          ${this._legend()}
+        </div>
+        ${this._renderChart(st.timeline, st.bucket_seconds)}
+      </div>
+      ${sel && st.device_types ? this._renderTypes(st, hours) : nothing} ${this._renderStatsTable(st)}
+    </div>`;
+  }
+
+  _tile(value, label, title, bad = false) {
+    return html`<div class="card tile" title=${title}>
+      <div class="tile-value ${bad ? "bad" : ""}">${value}</div>
+      <div class="muted small">${label}</div>
+    </div>`;
+  }
+
+  _colors() {
+    return CHART_COLORS[this.hass?.themes?.darkMode ? "dark" : "light"];
+  }
+
+  _legend() {
+    const c = this._colors();
+    return html`<span class="legend">
+      <span><i class="swatch" style="background:${c.received}"></i>Received</span>
+      <span><i class="swatch" style="background:${c.sent}"></i>Sent</span>
+      <span><i class="dot" style="background:${c.failed}"></i>Failed sends</span>
+    </span>`;
+  }
+
+  _renderChart(buckets, size) {
+    if (!buckets?.length) return html`<div class="empty">No messages in this window.</div>`;
+    const c = this._colors();
+    const max = Math.max(1, ...buckets.map((b) => b.received + b.sent));
+    const top = niceMax(max);
+    const hover = this._hover != null ? buckets[this._hover] : null;
+    const labelEvery = Math.max(1, Math.ceil(buckets.length / 6));
+    return html`
+      <div class="chart" @mouseleave=${() => (this._hover = null)}>
+        <div class="y-axis">
+          <span>${top}</span><span>${top / 2}</span><span>0</span>
+        </div>
+        <div class="plot">
+          <div class="grid"><i></i><i></i><i></i></div>
+          <div class="cols">
+            ${buckets.map(
+              (b, i) => html`<div
+                class="col ${this._hover === i ? "hover" : ""}"
+                @mouseenter=${() => (this._hover = i)}
+              >
+                <div class="stack">
+                  ${b.sent
+                    ? html`<div class="seg ${b.received ? "" : "end"}" style="height:${(b.sent / top) * 100}%;background:${c.sent}"></div>`
+                    : nothing}
+                  ${b.received
+                    ? html`<div class="seg end" style="height:${(b.received / top) * 100}%;background:${c.received}"></div>`
+                    : nothing}
+                </div>
+                <div class="fail-row">${b.failed ? html`<i class="dot" style="background:${c.failed}"></i>` : nothing}</div>
+              </div>`
+            )}
+          </div>
+          <div class="x-axis">
+            ${buckets.map(
+              (b, i) => html`<span>${i % labelEvery === 0 ? fmtClock(b.t) : ""}</span>`
+            )}
+          </div>
+          ${hover
+            ? html`<div
+                class="tooltip"
+                style="left:${((this._hover + 0.5) / buckets.length) * 100}%;"
+                data-side=${this._hover > buckets.length / 2 ? "left" : "right"}
+              >
+                <b>${fmtClock(hover.t)} – ${fmtClock(hover.t + size)}</b>
+                <div><i class="swatch" style="background:${c.received}"></i>Received <b>${hover.received}</b></div>
+                <div><i class="swatch" style="background:${c.sent}"></i>Sent <b>${hover.sent}</b></div>
+                <div><i class="dot" style="background:${c.failed}"></i>Failed sends <b>${hover.failed}</b></div>
+              </div>`
+            : nothing}
+        </div>
+      </div>
+    `;
+  }
+
+  _renderTypes(st, hours) {
+    const d = st.device;
+    const perHour = (count) => (hours >= 1 / 60 ? ` · ${num(Math.round((count / hours) * 10) / 10)}/h` : "");
+    return html`
+      <div class="card">
+        <div class="section-label">
+          Message types · ${this._deviceName(this._statsDevice)}
+          ${d ? html`<span class="muted small">${d.messages} messages${d.per_hour != null ? `, ${num(d.per_hour)} per hour` : ""}</span>` : nothing}
+        </div>
+        <table class="kv types">
+          ${st.device_types.map(
+            (t) => html`<tr>
+              <th class="dir">${t.direction === "in" ? "←" : "→"}</th>
+              <td>${t.cluster}</td>
+              <td>${t.command.replace(/_/g, " ")}</td>
+              <td class="num"><b>${t.count}</b><span class="muted small">${perHour(t.count)}</span></td>
+            </tr>`
+          )}
+        </table>
+      </div>
+    `;
+  }
+
+  _renderStatsTable(st) {
+    const cols = [
+      ["device", "Device", "", (d) => this._deviceName(d.ieee)],
+      ["messages", "Msgs / h", "Messages sent and received per hour", (d) => d.per_hour ?? d.messages],
+      ["share", "Share", "Share of all messages in this window", (d) => d.share],
+      ["own_per_hour", "Own / h", "Messages the device sent on its own (reports, commands), not replies", (d) => d.own_per_hour ?? d.own],
+      ["reads_per_hour", "ZHA reads / h", "Attribute reads ZHA sent to the device that it answered (polling)", (d) => d.reads_per_hour ?? d.reads],
+      ["fail_rate", "Failed", "Share of messages sent to the device that failed", (d) => d.fail_rate ?? -1],
+      ["latency_avg", "Reply", "Average time from send confirmation to the device's reply", (d) => d.latency_avg ?? -1],
+      [
+        "rssi_avg",
+        "RSSI",
+        "Signal of received messages as measured by the coordinator (average, weakest). It's the last hop: for a device whose messages are relayed by a router, it's that router's signal.",
+        (d) => d.rssi_avg ?? -999,
+      ],
+      ["link", "Link", "How the device reached the coordinator at ZHA's last network scan", (d) => this._link(d.ieee).text],
+      ["joins", "Rejoins", "Joins and rejoins in this window", (d) => d.joins],
+      ["types", "Main messages", "", (d) => ""],
+    ];
+    const sortCol = cols.find((c) => c[0] === this._statsSort) || cols[1];
+    const rows = st.devices
+      .filter((d) => this._devices[d.ieee]?.role !== "Coordinator")
+      .slice()
+      .sort((a, b) => {
+        const va = sortCol[3](a);
+        const vb = sortCol[3](b);
+        if (typeof va === "string") return va.localeCompare(vb);
+        return vb - va;
+      });
+    return html`
+      <div class="card table-wrap stats-table">
+        <table>
+          <thead>
+            <tr>
+              ${cols.map(
+                ([key, label, title]) => html`<th
+                  class="${key === "device" || key === "link" || key === "types" ? "" : "num"} ${key === "types" ? "" : "sortable"} ${this._statsSort === key ? "sorted" : ""}"
+                  title=${title}
+                  @click=${() => key !== "types" && (this._statsSort = key)}
+                >
+                  ${label}
+                </th>`
+              )}
+            </tr>
+          </thead>
+          <tbody>
+            ${rows.map((d) => {
+              const link = this._link(d.ieee);
+              const main = d.types.slice(0, 2);
+              return html`<tr class=${this._statsDevice === d.ieee ? "selected" : ""} @click=${() => this._setStatsDevice(d.ieee)}>
+                <td>${this._deviceName(d.ieee)}</td>
+                <td class="num">${num(d.per_hour ?? d.messages)}</td>
+                <td class="num">${pct(d.share)}</td>
+                <td class="num">${num(d.own_per_hour ?? d.own) || ""}</td>
+                <td class="num">${d.reads ? num(d.reads_per_hour ?? d.reads) : ""}</td>
+                <td class="num ${d.fail_rate >= 0.1 ? "bad" : ""}" title=${d.sent ? `${d.failed} of ${d.sent}` : ""}>
+                  ${d.fail_rate ? pct(d.fail_rate) : d.sent ? html`<span class="muted">0%</span>` : ""}
+                </td>
+                <td class="num" title=${d.latency_max != null ? `longest ${fmtMs(d.latency_max)}` : ""}>
+                  ${fmtMs(d.latency_avg)}
+                </td>
+                <td class="num" title=${d.rssi_min != null ? `${d.rssi_min} to ${d.rssi_max} dBm, LQI ${d.lqi_avg}` : ""}>
+                  ${d.rssi_avg != null ? html`${Math.round(d.rssi_avg)} <span class="muted small">(${d.rssi_min})</span>` : ""}
+                </td>
+                <td title=${link.title}>${link.text}</td>
+                <td class="num ${d.joins ? "bad" : ""}">${d.joins || ""}</td>
+                <td class="muted" title=${d.types.map((t) => `${t.direction === "in" ? "←" : "→"} ${t.cluster} ${t.command}: ${t.count}`).join("\n")}>
+                  ${main.map((t) => `${t.direction === "in" ? "←" : "→"} ${t.cluster} ${t.command.replace(/_/g, " ")}`).join(", ")}
+                </td>
+              </tr>`;
+            })}
+          </tbody>
+        </table>
+        ${!rows.length ? html`<div class="empty">No messages in this window.</div>` : nothing}
+      </div>
+    `;
+  }
+
+  // --- health -----------------------------------------------------------------
+  _renderHealth() {
+    const h = this._health;
+    if (!h) return html`<div class="card">Loading…</div>`;
+    const devices = h.devices
+      .filter((d) => this._devices[d.ieee]?.role !== "Coordinator")
+      .slice()
+      .sort(
+        (a, b) =>
+          (HEALTH_STATES[a.state]?.order ?? 9) - (HEALTH_STATES[b.state]?.order ?? 9) ||
+          this._deviceName(a.ieee).localeCompare(this._deviceName(b.ieee))
+      );
+    const silent = devices.filter((d) => d.state === "silent");
+    const rejoining = devices.filter((d) => d.joins_24h);
+    const [sent, failed] = h.failures_1h || [0, 0];
+    const counters = (h.counters || []).filter((c) => this._allCounters || c.since_start);
+    return html`<div class="page">
+      <div class="card health-summary">
+        ${!h.capturing
+          ? html`<span class="chip warn">capture off</span> <span class="muted">Health is only measured while capturing.</span>`
+          : silent.length
+            ? html`<span class="chip bad-chip">${silent.length} silent</span>
+                <span>${silent.map((d) => this._deviceName(d.ieee)).join(", ")}</span>`
+            : html`<span class="chip ok">ok</span> <span>No device is quieter than usual.</span>`}
+        ${rejoining.length
+          ? html`<span><b>${rejoining.length}</b> device${rejoining.length > 1 ? "s" : ""} rejoined in 24 h</span>`
+          : nothing}
+        ${h.capturing && h.failures_1h
+          ? html`<span title="Messages the coordinator sent in the last hour that failed"
+              >Failed sends, last hour: <b class=${sent && failed / sent >= 0.05 ? "bad" : ""}>${failed}</b> of ${sent}${sent
+                ? ` (${pct(failed / sent, 1)})`
+                : ""}</span
+            >`
+          : nothing}
+        <div class="muted small">
+          Each device's usual interval is learned while capturing. A device is silent when it has been quiet for 3 times
+          its usual interval and 1.5 times its longest gap, and at least 15 minutes (2 hours for battery devices). The
+          sensors <i>ZHA Viewer silent devices</i> and <i>ZHA Viewer failed sends</i> show the same in Home Assistant.
+        </div>
+      </div>
+      <div class="card table-wrap health-table">
+        <table>
+          <thead>
+            <tr>
+              <th>Device</th>
+              <th>Type</th>
+              <th>State</th>
+              <th>Last heard</th>
+              <th class="num" title="Typical time between messages (90th percentile of the gaps)">Usual interval</th>
+              <th class="num" title="Flagged silent after this long">Silent after</th>
+              <th class="num" title="Joins and rejoins, last hour / last 24 hours">Rejoins</th>
+              <th title="How the device reached the coordinator at ZHA's last network scan">Link</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${devices.map((d) => {
+              const info = this._devices[d.ieee] || {};
+              const state = HEALTH_STATES[d.state] || { label: d.state, text: "" };
+              const link = this._link(d.ieee);
+              const heard = d.last_heard || d.last_seen;
+              return html`<tr class="state-${d.state}" @click=${() => this._showDeviceMessages(d.ieee)}>
+                <td>${this._deviceName(d.ieee)}</td>
+                <td class="muted">${[info.role === "EndDevice" ? "end device" : info.role?.toLowerCase(), info.power].filter(Boolean).join(", ")}</td>
+                <td><span class="chip small-chip state ${d.state}" title=${state.text}>${state.label}</span></td>
+                <td title=${heard ? fmtDate(heard) + (d.last_heard ? "" : " (seen by ZHA before this capture)") : ""}>
+                  ${ago(heard)}${!d.last_heard && d.last_seen ? html` <span class="muted small">(ZHA)</span>` : nothing}
+                </td>
+                <td class="num">${d.interval != null ? fmtInterval(d.interval) : d.samples ? html`<span class="muted small">${d.samples} gaps</span>` : ""}</td>
+                <td class="num">${fmtInterval(d.silent_after)}</td>
+                <td class="num ${d.joins_1h ? "bad" : ""}">${d.joins_24h ? `${d.joins_1h} / ${d.joins_24h}` : ""}</td>
+                <td title=${link.title}>${link.text}</td>
+              </tr>`;
+            })}
+          </tbody>
+        </table>
+      </div>
+      <div class="card counters">
+        <div class="section-label">
+          Coordinator counters
+          <label class="small"
+            ><input type="checkbox" .checked=${this._allCounters} @change=${(e) => (this._allCounters = e.target.checked)} />
+            Show unchanged</label
+          >
+        </div>
+        ${!h.counters?.length
+          ? html`<div class="muted small">
+              ${h.capturing ? "Read once a minute: the first reading comes within a minute." : "Read only while capturing."}
+            </div>`
+          : html`<table class="kv counter-table">
+              <thead>
+                <tr>
+                  <th>Counter</th>
+                  <th class="num">Total</th>
+                  <th class="num">Since capture start</th>
+                  <th class="num">Last hour</th>
+                  <th class="num">Last 5 min</th>
+                </tr>
+              </thead>
+              ${counters.map(
+                (c) => html`<tr>
+                  <th title=${c.group}>${c.name.replace(/_/g, " ").toLowerCase()} <span class="muted small">${c.group}</span></th>
+                  <td class="num">${c.value}</td>
+                  <td class="num">${c.since_start || ""}</td>
+                  <td class="num">${c.last_hour || ""}</td>
+                  <td class="num">${c.last_5min || ""}</td>
+                </tr>`
+              )}
+            </table>
+            <div class="muted small">
+              Kept by the radio library (bellows/zigpy), which reads them from the dongle itself; reading them sends
+              nothing over Zigbee.${counters.length ? "" : " No counter has changed since capturing started."}
+            </div>`}
+      </div>
+    </div>`;
   }
 
   _renderFilters() {
@@ -1204,6 +1683,216 @@ Stored messages: ${fmtDate(s.first_ts)} – ${fmtDate(s.last_ts)}`;
     }
     .capture {
       font-weight: 500;
+    }
+    .content {
+      overflow-y: auto;
+    }
+    .page {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .tiles {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 12px;
+    }
+    .tile-value {
+      font-size: 24px;
+      font-weight: 500;
+    }
+    .chart-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 12px;
+      margin-bottom: 8px;
+    }
+    .small-btn {
+      padding: 1px 8px;
+      font-size: 12px;
+    }
+    .legend {
+      display: flex;
+      gap: 14px;
+      font-size: 12px;
+      color: var(--secondary-text-color);
+    }
+    .swatch {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 2px;
+      margin-right: 5px;
+      vertical-align: -1px;
+    }
+    .dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      margin-right: 5px;
+    }
+    .chart {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      gap: 6px;
+      height: 220px;
+    }
+    .y-axis {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: flex-end;
+      padding-bottom: 30px;
+      font-size: 11px;
+      color: var(--secondary-text-color);
+      line-height: 1;
+      margin-top: -5px;
+    }
+    .plot {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .grid {
+      position: absolute;
+      inset: 0 0 30px 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      pointer-events: none;
+    }
+    .grid i {
+      border-top: 1px solid var(--divider-color);
+    }
+    .cols {
+      flex: 1;
+      display: flex;
+      gap: 2px;
+      min-height: 0;
+      position: relative;
+    }
+    .col {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      border-radius: 4px 4px 0 0;
+    }
+    .col.hover {
+      background: rgba(var(--rgb-primary-text-color, 0, 0, 0), 0.06);
+    }
+    .stack {
+      flex: 1;
+      display: flex;
+      flex-direction: column-reverse;
+      gap: 2px;
+      min-height: 0;
+    }
+    .seg {
+      flex: none;
+      min-height: 1px;
+    }
+    .seg.end {
+      border-radius: 4px 4px 0 0;
+    }
+    .fail-row {
+      height: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-top: 1px solid var(--secondary-text-color);
+    }
+    .fail-row .dot {
+      margin: 0;
+    }
+    .x-axis {
+      display: flex;
+      gap: 2px;
+      height: 16px;
+      font-size: 11px;
+      color: var(--secondary-text-color);
+    }
+    .x-axis span {
+      flex: 1;
+      min-width: 0;
+      white-space: nowrap;
+      overflow: visible;
+    }
+    .tooltip {
+      position: absolute;
+      top: 4px;
+      transform: translateX(10px);
+      background: var(--card-background-color);
+      border: 1px solid var(--divider-color);
+      border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+      padding: 6px 10px;
+      font-size: 12px;
+      pointer-events: none;
+      white-space: nowrap;
+      z-index: 2;
+    }
+    .tooltip[data-side="left"] {
+      transform: translateX(calc(-100% - 10px));
+    }
+    .tooltip div {
+      margin-top: 2px;
+    }
+    .types {
+      width: auto;
+    }
+    .types td {
+      padding-right: 24px;
+      word-break: normal;
+    }
+    th.sortable {
+      cursor: pointer;
+    }
+    th.sorted {
+      color: var(--primary-color);
+    }
+    .stats-table td:last-child {
+      max-width: 420px;
+    }
+    .health-summary {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 18px;
+      align-items: center;
+    }
+    .health-summary .muted {
+      flex-basis: 100%;
+    }
+    .chip.bad-chip,
+    .chip.state.silent,
+    .count.bad-count {
+      background: var(--error-color, #db4437);
+    }
+    .chip.state.ok {
+      background: var(--success-color, #43a047);
+    }
+    .chip.state.not_heard {
+      background: var(--warning-color, #ffa600);
+    }
+    .health-table tr.state-silent td:first-child {
+      font-weight: 500;
+      color: var(--error-color, #db4437);
+    }
+    .counters label {
+      margin-left: auto;
+    }
+    .counter-table {
+      width: auto;
+    }
+    .counter-table td {
+      padding-left: 24px;
+      word-break: normal;
+    }
+    .counter-table thead th {
+      position: static;
     }
     @media (max-width: 900px) {
       .main.with-details {

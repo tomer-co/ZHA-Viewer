@@ -22,7 +22,7 @@ from .const import DOMAIN
 from .manager import CaptureManager
 from .panel import async_register_panel, async_unregister_panel
 
-PLATFORMS = [Platform.SWITCH]
+PLATFORMS = [Platform.SENSOR, Platform.SWITCH]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 type ZhaViewerConfigEntry = ConfigEntry[CaptureManager]

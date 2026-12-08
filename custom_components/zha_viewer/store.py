@@ -14,6 +14,7 @@ from typing import Any
 
 from .correlate import ISSUES, UPDATE_COLUMNS
 from .records import COLUMNS
+from .stats import STATS_COLUMNS
 
 MEMORY = ":memory:"
 
@@ -251,6 +252,29 @@ class MessageStore:
             sql += " WHERE " + " AND ".join(where)
         sql += " GROUP BY 1 HAVING ieee IS NOT NULL"
         return [dict(r) for r in self.conn.execute(sql, params)]
+
+    def stats_rows(self, since: float | None = None) -> list[dict[str, Any]]:
+        """The columns statistics need, oldest first, without loopback."""
+        sql = (
+            f"SELECT {', '.join(STATS_COLUMNS)} FROM messages "
+            "WHERE (ezsp_type IS NULL OR ezsp_type NOT LIKE '%LOOPBACK%')"
+        )
+        params: list[Any] = []
+        if since is not None:
+            sql += " AND ts >= ?"
+            params.append(float(since))
+        return [dict(r) for r in self.conn.execute(sql + " ORDER BY id", params)]
+
+    def first_ts(self) -> float | None:
+        return self.conn.execute("SELECT MIN(ts) FROM messages").fetchone()[0]
+
+    def delivery_since(self, since: float) -> tuple[int, int]:
+        """(sent, failed) since a time, for the failure-rate sensor."""
+        sent, failed = self.conn.execute(
+            "SELECT COUNT(*), COALESCE(SUM(status = 'failed'), 0) FROM messages WHERE kind = 'tx' AND ts >= ?",
+            (since,),
+        ).fetchone()
+        return int(sent), int(failed)
 
     def max_id(self) -> int:
         return self.conn.execute("SELECT COALESCE(MAX(id), 0) FROM messages").fetchone()[0]

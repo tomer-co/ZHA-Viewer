@@ -23,6 +23,7 @@ from .const import (
     DEFAULT_OUTGOING_PAYLOADS,
     EXPORT_DIR,
     FLUSH_INTERVAL_SECONDS,
+    HEALTH_INTERVAL_SECONDS,
     POLICY_TIMEOUT_SECONDS,
     STATUS_CAPTURING,
     STATUS_ERROR,
@@ -34,7 +35,9 @@ from .const import (
 from .listener import EzspListener, RawFrame
 from .correlate import Correlator
 from .decode import SCALE_ATTRIBUTES, Decoder
+from .health import HealthMonitor, flatten_counters
 from .names import Namer
+from . import stats
 from .records import Context, convert
 from .store import MessageStore
 
@@ -50,6 +53,9 @@ class CaptureManager:
         self.listener = EzspListener()
         self.store = MessageStore(_max_bytes(entry.options))
         self.correlator = Correlator()  # used only in the database thread
+        self.health = HealthMonitor()  # used only in the database thread
+        self.health_report: dict[str, Any] | None = None
+        self.failures_1h: tuple[int, int] | None = None  # (sent, failed) in the last hour
         self.enabled = False
         self.want_outgoing_payloads: bool = entry.options.get(
             CONF_OUTGOING_PAYLOADS, DEFAULT_OUTGOING_PAYLOADS
@@ -68,6 +74,7 @@ class CaptureManager:
         self._db = ThreadPoolExecutor(max_workers=1, thread_name_prefix="zha_viewer_db")
         self._unsubs: list[CALLBACK_TYPE] = []
         self._status_listeners: list[Callable[[], None]] = []
+        self._health_listeners: list[Callable[[], None]] = []
         # Called with (new rows, earlier rows that changed).
         self._row_subscribers: list[
             Callable[[list[dict[str, Any]], list[dict[str, Any]]], None]
@@ -99,6 +106,14 @@ class CaptureManager:
                 cancel_on_shutdown=True,
             )
         )
+        self._unsubs.append(
+            async_track_time_interval(
+                self.hass,
+                self._async_health,
+                timedelta(seconds=HEALTH_INTERVAL_SECONDS),
+                cancel_on_shutdown=True,
+            )
+        )
 
     async def async_stop(self) -> None:
         for unsub in self._unsubs:
@@ -124,7 +139,8 @@ class CaptureManager:
         await self.async_check()
 
     async def async_clear(self) -> None:
-        await self._run_db(_clear, self.store, self.correlator)
+        await self._run_db(_clear, self.store, self.correlator, self.health)
+        await self._async_health()
 
     async def async_export(self, filters: dict[str, Any] | None = None) -> dict[str, Any]:
         await self._async_flush()
@@ -157,6 +173,58 @@ class CaptureManager:
             ieee: "Coordinator" if info.get("role") == "Coordinator" else info["name"]
             for ieee, info in self.device_directory().items()
         }
+
+    async def async_statistics(self, since: float | None, ieee: str | None) -> dict[str, Any]:
+        await self._async_flush()
+        coordinator = next(
+            (i for i, d in self.device_directory().items() if d.get("role") == "Coordinator"), None
+        )
+        return await self._run_db(_statistics, self.store, since, ieee, coordinator)
+
+    async def async_health(self) -> dict[str, Any]:
+        """A fresh health report (the timer keeps one for the sensors)."""
+        devices = self.device_directory()
+        report = await self._run_db(self.health.report, time.time(), self.capture_started, devices)
+        report["failures_1h"] = self.failures_1h
+        return report
+
+    @callback
+    def add_health_listener(self, cb: Callable[[], None]) -> CALLBACK_TYPE:
+        self._health_listeners.append(cb)
+
+        @callback
+        def _remove() -> None:
+            if cb in self._health_listeners:
+                self._health_listeners.remove(cb)
+
+        return _remove
+
+    async def _async_health(self, _now: datetime | None = None) -> None:
+        """Every minute: read the coordinator counters and update the health report."""
+        try:
+            now = time.time()
+            counters = self._read_counters()
+            devices = self.device_directory()
+            self.health_report, self.failures_1h = await self._run_db(
+                _health_check, self.store, self.health, now, self.capture_started, devices, counters
+            )
+        except Exception:  # noqa: BLE001 - never let this kill the timer
+            _LOGGER.exception("ZHA Viewer health check failed")
+            return
+        for cb in list(self._health_listeners):
+            cb()
+
+    def _read_counters(self) -> dict[str, int]:
+        """zigpy's cached counters (bellows refreshes them itself; nothing is sent)."""
+        if self.capture_started is None:
+            return {}
+        try:
+            from homeassistant.components.zha.helpers import get_zha_gateway
+
+            app = get_zha_gateway(self.hass).application_controller
+            return flatten_counters(app.state.counters)
+        except Exception:  # noqa: BLE001
+            return {}
 
     async def async_problems(self, filters: dict[str, Any]) -> list[dict[str, Any]]:
         return await self._run_db(self.store.problems, filters)
@@ -197,6 +265,7 @@ class CaptureManager:
         except Exception:  # noqa: BLE001
             return out
         zha_devices = getattr(gateway, "devices", None) or {}
+        links = _links(app)
         dev_reg = dr.async_get(self.hass)
         area_reg = ar.async_get(self.hass)
         for device in list(app.devices.values()):
@@ -220,6 +289,8 @@ class CaptureManager:
                 "power": None if mains is None else "mains" if mains else "battery",
                 "quirk": _quirk_name(zha_devices.get(device.ieee), device),
                 "device_id": entry.id if entry is not None else None,
+                "last_seen": _float(getattr(device, "last_seen", None)),
+                **links.get(ieee, {}),
             }
         return out
 
@@ -377,7 +448,7 @@ class CaptureManager:
         ctx = self._context() if raw else Context()
         try:
             last_id, changed_ids = await self._run_db(
-                _convert_and_insert, self.store, self.correlator, raw, ctx
+                _convert_and_insert, self.store, self.correlator, raw, ctx, self.health, self.capture_started
             )
         except Exception:  # noqa: BLE001
             _LOGGER.exception("ZHA Viewer failed to store %d frames", len(raw))
@@ -434,20 +505,91 @@ class CaptureManager:
 
 
 def _convert_and_insert(
-    store: MessageStore, correlator: Correlator, raw: list[RawFrame], ctx: Context
+    store: MessageStore,
+    correlator: Correlator,
+    raw: list[RawFrame],
+    ctx: Context,
+    health: HealthMonitor | None = None,
+    capture_started: float | None = None,
 ) -> tuple[int, list[int]]:
     """Store the frames; return the newest id and the ids of earlier rows that changed."""
     rows = [convert(frame, ctx) for frame in raw]
     store.assign_ids(rows)
     changed = correlator.process(rows, time.time())
+    if health is not None:
+        health.observe(rows, capture_started)
     store.insert_many(rows)
     changed_ids = store.update_links(changed)
     return store.max_id(), changed_ids
 
 
-def _clear(store: MessageStore, correlator: Correlator) -> None:
+def _clear(store: MessageStore, correlator: Correlator, health: HealthMonitor) -> None:
     store.clear()
     correlator.reset()
+    health.reset()
+
+
+def _statistics(
+    store: MessageStore, since: float | None, ieee: str | None, coordinator: str | None
+) -> dict[str, Any]:
+    return stats.compute(
+        store.stats_rows(since), time.time(), since, ieee, coordinator, store.first_ts()
+    )
+
+
+def _health_check(
+    store: MessageStore,
+    health: HealthMonitor,
+    now: float,
+    capture_started: float | None,
+    devices: dict[str, dict[str, Any]],
+    counters: dict[str, int],
+) -> tuple[dict[str, Any], tuple[int, int] | None]:
+    if counters:
+        health.add_counters(now, counters)
+    report = health.report(now, capture_started, devices)
+    failures = store.delivery_since(now - 3600) if capture_started is not None else None
+    report["failures_1h"] = failures
+    return report, failures
+
+
+def _links(app: Any) -> dict[str, dict[str, Any]]:
+    """Parents and link quality from ZHA's last network scan (zigpy's cached topology).
+
+    Only cached data: reading it sends nothing.
+    """
+    out: dict[str, dict[str, Any]] = {}
+    try:
+        coordinator = str(app.state.node_info.ieee)
+        neighbors = dict(getattr(app.topology, "neighbors", {}) or {})
+    except Exception:  # noqa: BLE001
+        return out
+    for owner, table in neighbors.items():
+        owner = str(owner)
+        for neighbor in list(table or []):
+            try:
+                ieee = str(neighbor.ieee)
+                relationship = getattr(neighbor.relationship, "name", str(neighbor.relationship))
+                lqi = int(neighbor.lqi)
+            except Exception:  # noqa: BLE001
+                continue
+            if owner == coordinator:
+                out.setdefault(ieee, {})["coordinator_lqi"] = lqi
+            if relationship == "Child":
+                out.setdefault(ieee, {}).update(parent=owner, parent_lqi=lqi)
+            elif relationship == "Parent" and ieee != owner:
+                out.setdefault(owner, {}).setdefault("parent", ieee)
+    return out
+
+
+def _float(value: Any) -> float | None:
+    if value is None:
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        ts = getattr(value, "timestamp", None)
+        return float(ts()) if callable(ts) else None
 
 
 def _device_scales(app: Any) -> dict[Any, dict[str, Any]]:

@@ -56,6 +56,21 @@ Open **Zigbee Traffic** in the sidebar (admins only):
   contents** is on. Without it, lost acknowledgements are only guessed (**ack lost?**) and missing
   replies can't be detected. Click a device to list its problem messages; in the details, follow the
   links between a request, its reply and the original of a retry.
+- **Statistics tab:** for the last 15 minutes to 24 hours, or everything stored:
+  - messages per hour, the share of sends that failed, how much of the traffic is ZHA polling
+    (attribute reads and their replies), and how many devices were heard;
+  - a chart of messages received, sent and failed over time, for the network or one device;
+  - per device: messages per hour and share of all traffic, messages it sent on its own, ZHA reads
+    per hour, failed sends, reply time, signal (RSSI) and rejoins. Click a device for its own chart and
+    a breakdown by message type.
+  - **About signal:** the coordinator measures the last hop. For a device whose messages are relayed by a
+    router, the RSSI is that router's. The **Link** column shows how the device reached the coordinator
+    at ZHA's last network scan: direct, via its parent, or via other routers.
+- **Health tab:** while capturing, each device's usual interval between messages is learned. A device
+  is **silent** when it has been quiet for 3 times its usual interval and 1.5 times its longest gap,
+  and at least 15 minutes (2 hours for battery devices, which often report only on events). The tab
+  also lists rejoins, the failed sends in the last hour, and the coordinator's counters (kept by
+  bellows/zigpy; reading them sends nothing).
 - **Pause** freezes the list while you read; new messages are counted and added when you resume.
 - **Click a row** for the decoded fields, the device (manufacturer, model, router or end device,
   mains or battery, and the quirk ZHA uses), every message field and the raw payload in hex.
@@ -63,6 +78,9 @@ Open **Zigbee Traffic** in the sidebar (admins only):
   The file starts with one `"kind": "device"` line per device (manufacturer, model, type, quirk).
 
 Also available outside the panel:
+- **Health sensors**, updated every minute while capturing: `sensor.zha_viewer_silent_devices`
+  (the number of silent devices; the `devices` attribute names them) and `sensor.zha_viewer_failed_sends`
+  (the percentage of messages sent in the last hour that failed). Use them in automations or alerts.
 - **Capture on/off:** the `switch.zha_viewer_capture` entity. Off removes the radio listener
   completely. Its `status` attribute shows `capturing`, `waiting_for_zha`, `unsupported_radio` or `error`.
 - **Export:** call the `zha_viewer.export` action. It writes `/config/zha_viewer/export_<time>.jsonl`
