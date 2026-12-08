@@ -344,6 +344,16 @@ class DecoderTests(unittest.TestCase):
         unknown = self.decode(payload, 0x0B04)["decoded"]["attributes"][0]
         self.assertTrue(unknown["scale_assumed"])
 
+    def test_default_response_names(self) -> None:
+        # Real Tuya traffic (cluster 0xEF00, unknown to generic zigpy): don't guess names.
+        self.assertEqual(self.decode("08150b0000", 0xEF00)["summary"], "0x00: SUCCESS")
+        self.assertEqual(self.decode("101f0b0200", 0xEF00)["summary"], "0x02: SUCCESS")
+        self.assertEqual(self.decode("10150b0b00", 0xEF00)["summary"], "Default_Response: SUCCESS")
+        # A device answering the coordinator's On/Off "on" (to client -> answers a server command).
+        self.assertEqual(self.decode("18050b0100", 0x0006)["summary"], "on: SUCCESS")
+        # The coordinator answering a Basic report.
+        self.assertEqual(self.decode("10770b0a00", 0x0000)["summary"], "Report_Attributes: SUCCESS")
+
     def test_on_off_words(self) -> None:
         row = self.decode("18770a00001001", 0x0006)
         self.assertEqual(row["summary"], "on_off on")

@@ -289,24 +289,31 @@ class Decoder:
         }
         decoded["fields"] = fields
         if name == "Default_Response":
-            answered = self._command_name(cls, fields.get("command_id"))
+            answered = self._command_name(cls, row.get("zcl_direction"), fields.get("command_id"))
             fields["command_name"] = answered
             cmd = answered or f"0x{fields.get('command_id') or 0:02X}"
             return decoded, f"{cmd}: {fields.get('status')}"
         return decoded, _fields_summary(fields)
 
-    def _command_name(self, cls: Any, command_id: Any) -> str | None:
-        """Default_Response names the command it answers: look it up both ways."""
+    def _command_name(self, cls: Any, direction: str | None, command_id: Any) -> str | None:
+        """Name the command a Default_Response answers.
+
+        The answered command went the other way: a response to the client answers a
+        command to the server. The frame doesn't say whether that command was a
+        cluster command or a global one, so global names are only used for the
+        global commands that get a Default_Response (reports, and the Default_Response
+        some Tuya devices wrongly answer). Otherwise the id is left unnamed rather
+        than guessed.
+        """
         if command_id is None:
             return None
         if cls is not None:
-            for table in (cls.server_commands, cls.client_commands):
-                if command_id in table:
-                    return table[command_id].name
-        try:
+            table = cls.server_commands if direction == "to_client" else cls.client_commands
+            if command_id in table:
+                return table[command_id].name
+        if command_id in (0x0A, 0x0B):
             return self._foundation.GeneralCommand(command_id).name
-        except ValueError:
-            return None
+        return None
 
     def _attribute_records(
         self,
