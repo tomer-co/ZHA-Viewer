@@ -29,9 +29,14 @@ Open **Zigbee Traffic** in the sidebar (admins only):
   (hover for the time range of the stored messages), message counts and memory use.
 - **Live log** of every message, newest first, with device names, cluster and command names, decoded
   data, LQI/RSSI and delivery status. Failed messages are shown in red.
-- **Decoded data:** payloads are decoded with zigpy's cluster definitions, with units where known
-  (for example `temperature 21.5 °C`, `power 123.4 W`). Power and energy use the device's own
-  multiplier and divisor from ZHA's cache; a `~` means they weren't known yet and 1 was assumed.
+- **Decoded data:** payloads are decoded with the cluster definitions ZHA uses for each device,
+  including its quirk, with units where known (for example `temperature 21.5 °C`, `power 123.4 W`).
+  Power and energy use the device's own multiplier and divisor from ZHA's cache; a `~` means they
+  weren't known yet and 1 was assumed.
+- **Tuya devices:** messages on the Tuya cluster (0xEF00) are split into data points
+  (`dp1 True`, `dp59 44`) for every device. When the device's quirk maps a data point, it is shown
+  by name with the quirk's conversion (`battery_percentage_remaining 88`). Time sync messages show
+  the time sent to the device.
 - **Not fully decoded:** messages with unknown attributes, commands or leftover bytes get a **?** mark.
   Hover over it to see why, or use the **Not fully decoded** filter to list them for investigation.
 - **Filters:** device, direction, type (messages / routing / joins), failed only, not fully decoded, hide
@@ -52,8 +57,10 @@ Open **Zigbee Traffic** in the sidebar (admins only):
   replies can't be detected. Click a device to list its problem messages; in the details, follow the
   links between a request, its reply and the original of a retry.
 - **Pause** freezes the list while you read; new messages are counted and added when you resume.
-- **Click a row** for the decoded fields, every message field and the raw payload in hex.
+- **Click a row** for the decoded fields, the device (manufacturer, model, router or end device,
+  mains or battery, and the quirk ZHA uses), every message field and the raw payload in hex.
 - **Export** downloads the messages that match the current filters as JSON Lines, with device names.
+  The file starts with one `"kind": "device"` line per device (manufacturer, model, type, quirk).
 
 Also available outside the panel:
 - **Capture on/off:** the `switch.zha_viewer_capture` entity. Off removes the radio listener

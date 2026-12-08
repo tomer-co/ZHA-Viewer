@@ -71,6 +71,9 @@ class Context:
     # (ieee, endpoint, cluster) -> {attribute name: value}: the device's own
     # multiplier/divisor attributes, read from ZHA's attribute cache.
     scales: dict[Any, dict[str, Any]] = field(default_factory=dict)
+    # (ieee, endpoint, cluster, "in" | "out") -> the cluster class ZHA uses for the
+    # device, including its quirk.
+    clusters: dict[Any, Any] = field(default_factory=dict)
 
 
 def _int(value: Any) -> int | None:
@@ -298,7 +301,7 @@ def convert(raw: RawFrame, ctx: Context) -> dict[str, Any]:
         if ctx.namer is not None:
             ctx.namer.name_row(row)
         if ctx.decoder is not None:
-            ctx.decoder.decode_row(row, ctx.scales)
+            ctx.decoder.decode_row(row, ctx.scales, ctx.clusters)
     except Exception as err:  # noqa: BLE001 - keep the evidence instead of losing it
         row.update(
             kind="decode_error",

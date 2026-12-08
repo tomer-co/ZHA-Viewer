@@ -1,8 +1,9 @@
 """Decode ZCL and ZDO payloads into named fields, with readable units where known.
 
-Runs in the database worker thread, never in the radio callback path. Uses zigpy's
-own cluster and ZDO definitions (the generic ones, not device quirks), imported
-lazily so the rest of the package works without zigpy.
+Runs in the database worker thread, never in the radio callback path. Uses the
+cluster definitions ZHA applied to each device (including its quirk) when they are
+passed in, and zigpy's generic ones otherwise; zigpy is imported lazily so the rest
+of the package works without it. The Tuya cluster 0xEF00 is decoded by tuya.py.
 
 Every decoded message gets a decode_status:
 - "full":    every byte was understood and every attribute has a name.
@@ -20,6 +21,8 @@ import json
 import math
 from typing import Any
 import warnings
+
+from . import tuya
 
 DECODE_FULL = "full"
 DECODE_PARTIAL = "partial"
@@ -176,8 +179,17 @@ class Decoder:
         self._registry: dict[int, Any] = {int(k): v for k, v in Cluster._registry.items()}  # noqa: SLF001
 
     # -- entry point -------------------------------------------------------
-    def decode_row(self, row: dict[str, Any], scales: dict[Any, dict[str, Any]] | None = None) -> None:
-        """Fill decoded, summary and decode_status on a record in place."""
+    def decode_row(
+        self,
+        row: dict[str, Any],
+        scales: dict[Any, dict[str, Any]] | None = None,
+        clusters: dict[Any, Any] | None = None,
+    ) -> None:
+        """Fill decoded, summary and decode_status on a record in place.
+
+        clusters: (ieee, endpoint, cluster_id, "in" | "out") -> the cluster class ZHA
+        uses for that device ("in" = server side), so quirk definitions apply.
+        """
         if row.get("kind") not in ("rx", "tx") or not row.get("payload_hex"):
             return
         issues: list[str] = []
@@ -194,7 +206,9 @@ class Decoder:
                     ep = row.get("src_ep") if row.get("direction") == "in" else row.get("dst_ep")
                     ieee = row.get("src_ieee") if row.get("direction") == "in" else row.get("dst_ieee")
                     device_scales = (scales or {}).get((ieee, ep, row.get("cluster")), {})
-                    decoded, summary = self._zcl_frame(row, payload, device_scales, issues)
+                    decoded, summary = self._zcl_frame(
+                        row, payload, device_scales, issues, (clusters or {}), ieee, ep
+                    )
                 else:
                     issues.append(f"not a ZCL or ZDO frame ({row.get('frame_kind')})")
             except Exception as err:  # noqa: BLE001 - keep the raw payload instead
@@ -206,6 +220,8 @@ class Decoder:
         else:
             status = DECODE_PARTIAL if issues else DECODE_FULL
         decoded["issues"] = list(dict.fromkeys(issues))
+        if row.get("cluster") == tuya.CLUSTER_ID and row.get("profile") != ZDO_PROFILE and not row.get("cluster_name"):
+            row["cluster_name"] = "Tuya"
         row["decoded"] = json.dumps(decoded, ensure_ascii=False, default=str)
         row["summary"] = (summary or "")[:SUMMARY_MAX] or None
         row["decode_status"] = status
@@ -236,12 +252,26 @@ class Decoder:
         payload: bytes,
         scales: dict[str, Any],
         issues: list[str],
+        clusters: dict[Any, Any] | None = None,
+        ieee: str | None = None,
+        ep: int | None = None,
     ) -> tuple[dict[str, Any] | None, str | None]:
         f = self._foundation
         hdr, rest = f.ZCLHeader.deserialize(payload)
         cluster_id = row.get("cluster")
-        cls = self._registry.get(cluster_id)
+        to_client = hdr.direction == f.Direction.Server_to_Client
+        # The device is the server side when it sends to a client, or receives from one.
+        side = "in" if to_client == (row.get("direction") == "in") else "out"
+        device_cls = (clusters or {}).get((ieee, ep, cluster_id, side))
+        cls = device_cls or self._registry.get(cluster_id)
         manufacturer = hdr.manufacturer if hdr.frame_control.is_manufacturer_specific else None
+
+        if (
+            cluster_id == tuya.CLUSTER_ID
+            and hdr.frame_control.frame_type == f.FrameType.CLUSTER_COMMAND
+            and manufacturer is None
+        ):
+            return self._tuya_frame(row, hdr, rest, device_cls, ep, issues)
 
         if hdr.frame_control.frame_type == f.FrameType.CLUSTER_COMMAND:
             if cls is None:
@@ -269,6 +299,13 @@ class Decoder:
             name, schema = general.name, f.GENERAL_COMMANDS[general].schema
 
         decoded: dict[str, Any] = {"command": name}
+        # Names the generic tables don't have (clusters and commands from a quirk).
+        if not row.get("cluster_name") and cls is not None and isinstance(getattr(cls, "name", None), str):
+            row["cluster_name"] = cls.name
+        if not row.get("command_name"):
+            row["command_name"] = name
+        if device_cls is not None and not _is_generic(device_cls):
+            decoded["definition"] = f"{device_cls.__module__}.{device_cls.__name__}"
         try:
             args, left = schema.deserialize(rest)
         except Exception as err:  # noqa: BLE001 - the header is still worth showing
@@ -290,10 +327,30 @@ class Decoder:
         decoded["fields"] = fields
         if name == "Default_Response":
             answered = self._command_name(cls, row.get("zcl_direction"), fields.get("command_id"))
+            if answered is None and cluster_id == tuya.CLUSTER_ID:
+                answered = tuya.COMMANDS.get(fields.get("command_id"))
             fields["command_name"] = answered
             cmd = answered or f"0x{fields.get('command_id') or 0:02X}"
             return decoded, f"{cmd}: {fields.get('status')}"
         return decoded, _fields_summary(fields)
+
+    def _tuya_frame(
+        self, row: dict[str, Any], hdr: Any, rest: bytes, device_cls: Any, ep: int | None, issues: list[str]
+    ) -> tuple[dict[str, Any] | None, str | None]:
+        from_device = row.get("direction") == "in"
+        decoded, summary, tuya_issues = tuya.decode(int(hdr.command_id), from_device, rest, device_cls, ep)
+        issues.extend(tuya_issues)
+        if decoded is None:
+            return None, None
+        if device_cls is not None and not _is_generic(device_cls):
+            decoded["definition"] = f"{device_cls.__module__}.{device_cls.__name__}"
+        for point in decoded.get("datapoints", []):
+            for entry in point.get("names", []):
+                if "value" in entry:
+                    entry["value"] = self._plain(entry["value"])
+        if not row.get("command_name"):
+            row["command_name"] = decoded["command"]
+        return decoded, summary
 
     def _command_name(self, cls: Any, direction: str | None, command_id: Any) -> str | None:
         """Name the command a Default_Response answers.
@@ -453,6 +510,11 @@ class Decoder:
         if hasattr(value, "__dict__"):
             return {k: self._plain(v) for k, v in vars(value).items() if not k.startswith("_")}
         return repr(value)
+
+
+def _is_generic(cls: Any) -> bool:
+    """A class from zigpy itself rather than from a quirk."""
+    return cls.__module__.startswith("zigpy.")
 
 
 # -- summaries ---------------------------------------------------------------

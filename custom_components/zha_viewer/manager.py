@@ -130,12 +130,25 @@ class CaptureManager:
         await self._async_flush()
         stamp = dt_util.now().strftime("%Y%m%d_%H%M%S")
         path = Path(self.hass.config.path(EXPORT_DIR, f"export_{stamp}.jsonl"))
-        rows = await self._run_db(self.store.export_jsonl, path, filters, self.device_names())
+        rows = await self._run_db(
+            self.store.export_jsonl, path, filters, self.device_names(), self.export_devices()
+        )
         return {"path": str(path), "rows": rows}
 
     async def async_export_bytes(self, filters: dict[str, Any] | None) -> bytes:
         await self._async_flush()
-        return await self._run_db(self.store.export_jsonl_bytes, filters, self.device_names())
+        return await self._run_db(
+            self.store.export_jsonl_bytes, filters, self.device_names(), self.export_devices()
+        )
+
+    @callback
+    def export_devices(self) -> list[dict[str, Any]]:
+        """One entry per device, written at the top of exports."""
+        keys = ("name", "area", "manufacturer", "model", "role", "power", "quirk", "nwk")
+        return [
+            {"ieee": ieee, **{k: info.get(k) for k in keys}}
+            for ieee, info in sorted(self.device_directory().items(), key=lambda x: str(x[1].get("name")))
+        ]
 
     @callback
     def device_names(self) -> dict[str, str]:
@@ -179,9 +192,11 @@ class CaptureManager:
         try:
             from homeassistant.components.zha.helpers import get_zha_gateway
 
-            app = get_zha_gateway(self.hass).application_controller
+            gateway = get_zha_gateway(self.hass)
+            app = gateway.application_controller
         except Exception:  # noqa: BLE001
             return out
+        zha_devices = getattr(gateway, "devices", None) or {}
         dev_reg = dr.async_get(self.hass)
         area_reg = ar.async_get(self.hass)
         for device in list(app.devices.values()):
@@ -193,6 +208,7 @@ class CaptureManager:
                 area = area_entry.name if area_entry else None
             node_desc = getattr(device, "node_desc", None)
             role = getattr(getattr(node_desc, "logical_type", None), "name", None)
+            mains = getattr(node_desc, "is_mains_powered", None) if node_desc is not None else None
             name = (entry.name_by_user or entry.name) if entry is not None else None
             out[ieee] = {
                 "name": name or device.model or ieee,
@@ -201,6 +217,8 @@ class CaptureManager:
                 "model": device.model,
                 "nwk": int(device.nwk),
                 "role": role,
+                "power": None if mains is None else "mains" if mains else "battery",
+                "quirk": _quirk_name(zha_devices.get(device.ieee), device),
                 "device_id": entry.id if entry is not None else None,
             }
         return out
@@ -388,6 +406,7 @@ class CaptureManager:
             ctx.coordinator_nwk = int(node.nwk)
             ctx.coordinator_ieee = str(node.ieee)
             ctx.scales = _device_scales(app)
+            ctx.clusters = _device_clusters(app)
         except Exception:  # noqa: BLE001 - names are a nice-to-have
             pass
         return ctx
@@ -458,6 +477,34 @@ def _device_scales(app: Any) -> dict[Any, dict[str, Any]]:
                 if values:
                     out[(ieee, int(ep_id), cluster_id)] = values
     return out
+
+
+def _device_clusters(app: Any) -> dict[Any, Any]:
+    """The cluster class of every device cluster, so payloads decode with its quirk.
+
+    Only classes are handed to the worker thread, never ZHA's live objects.
+    """
+    out: dict[Any, Any] = {}
+    for device in list(app.devices.values()):
+        ieee = str(device.ieee)
+        for ep_id, endpoint in list(getattr(device, "endpoints", {}).items()):
+            if ep_id == 0:
+                continue
+            for side, attr in (("in", "in_clusters"), ("out", "out_clusters")):
+                for cluster_id, cluster in list(getattr(endpoint, attr, {}).items()):
+                    out[(ieee, int(ep_id), int(cluster_id), side)] = type(cluster)
+    return out
+
+
+def _quirk_name(zha_device: Any, zigpy_device: Any) -> str | None:
+    """The quirk ZHA applied to a device, or None when it uses no quirk."""
+    name = getattr(zha_device, "quirk_class", None) if zha_device is not None else None
+    if zha_device is not None and getattr(zha_device, "quirk_applied", None) is False:
+        return None
+    if not name:
+        cls = type(zigpy_device)
+        name = f"{cls.__module__}.{cls.__name__}"
+    return None if str(name).startswith("zigpy.") else str(name)
 
 
 def _is_running(ezsp: Any) -> bool:

@@ -256,8 +256,14 @@ class MessageStore:
         return self.conn.execute("SELECT COALESCE(MAX(id), 0) FROM messages").fetchone()[0]
 
     def _iter_export(
-        self, filters: dict[str, Any] | None, names: dict[str, str] | None = None
+        self,
+        filters: dict[str, Any] | None,
+        names: dict[str, str] | None = None,
+        devices: list[dict[str, Any]] | None = None,
     ) -> Iterable[str]:
+        # Device lines first ("kind": "device"): manufacturer, model, role, quirk.
+        for device in devices or []:
+            yield json.dumps({"kind": "device", **device}, separators=(",", ":"), ensure_ascii=False) + "\n"
         where, params = build_where(filters or {})
         sql = "SELECT * FROM messages"
         if where:
@@ -276,21 +282,25 @@ class MessageStore:
         path: Path,
         filters: dict[str, Any] | None = None,
         names: dict[str, str] | None = None,
+        devices: list[dict[str, Any]] | None = None,
     ) -> int:
-        """Write matching messages, oldest first, as JSON Lines to a file."""
+        """Write the devices, then matching messages oldest first, as JSON Lines to a file."""
         path.parent.mkdir(parents=True, exist_ok=True)
         written = 0
         with path.open("w", encoding="utf-8") as fh:
-            for line in self._iter_export(filters, names):
+            for line in self._iter_export(filters, names, devices):
                 fh.write(line)
                 written += 1
-        return written
+        return written - len(devices or [])
 
     def export_jsonl_bytes(
-        self, filters: dict[str, Any] | None = None, names: dict[str, str] | None = None
+        self,
+        filters: dict[str, Any] | None = None,
+        names: dict[str, str] | None = None,
+        devices: list[dict[str, Any]] | None = None,
     ) -> bytes:
-        """Matching messages as JSON Lines, for a browser download."""
-        return "".join(self._iter_export(filters, names)).encode("utf-8")
+        """The devices, then matching messages, as JSON Lines, for a browser download."""
+        return "".join(self._iter_export(filters, names, devices)).encode("utf-8")
 
 
 def _decode(record: dict[str, Any]) -> dict[str, Any]:

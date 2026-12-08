@@ -346,8 +346,8 @@ class DecoderTests(unittest.TestCase):
 
     def test_default_response_names(self) -> None:
         # Real Tuya traffic (cluster 0xEF00, unknown to generic zigpy): don't guess names.
-        self.assertEqual(self.decode("08150b0000", 0xEF00)["summary"], "0x00: SUCCESS")
-        self.assertEqual(self.decode("101f0b0200", 0xEF00)["summary"], "0x02: SUCCESS")
+        self.assertEqual(self.decode("08150b0000", 0xEF00)["summary"], "set_data: SUCCESS")  # Tuya name
+        self.assertEqual(self.decode("101f0b0200", 0xEF00)["summary"], "set_data_response: SUCCESS")
         self.assertEqual(self.decode("10150b0b00", 0xEF00)["summary"], "Default_Response: SUCCESS")
         # A device answering the coordinator's On/Off "on" (to client -> answers a server command).
         self.assertEqual(self.decode("18050b0100", 0x0006)["summary"], "on: SUCCESS")

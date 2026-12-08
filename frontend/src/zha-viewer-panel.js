@@ -768,6 +768,30 @@ Stored messages: ${fmtDate(s.first_ts)} – ${fmtDate(s.last_ts)}`;
             ${fields.map(([k, v]) => html`<tr><th>${k}</th><td>${show(v)}</td></tr>`)}
           </table>`
         : nothing}
+      ${d.datapoints?.length
+        ? html`<table class="kv attrs">
+            ${d.datapoints.map(
+              (p) => html`<tr>
+                <th>
+                  ${p.names?.length
+                    ? p.names.map(
+                        (n) => html`<div>${n.name}${n.endpoint ? html`<span class="muted small"> ep ${n.endpoint}</span>` : nothing}</div>`
+                      )
+                    : html`<span class="muted">unnamed</span>`}
+                  <div class="muted small">dp ${p.dp}</div>
+                </th>
+                <td>
+                  ${p.names?.some((n) => "value" in n)
+                    ? html`<b>${p.names.map((n) => ("value" in n ? show(n.value) : "")).filter(Boolean).join(", ")}</b>
+                        <span class="muted"> (raw ${show(p.raw)})</span>`
+                    : html`<b>${show(p.raw)}</b>`}
+                  <span class="muted small"> ${p.type}</span>
+                </td>
+              </tr>`
+            )}
+          </table>`
+        : nothing}
+      ${d.definition ? html`<div class="muted small">Definitions from ${d.definition}</div>` : nothing}
       ${attrs.some((a) => a.scale_assumed)
         ? html`<div class="muted small">~ The device's multiplier/divisor isn't known yet, so 1 was assumed.</div>`
         : nothing}
@@ -777,6 +801,24 @@ Stored messages: ${fmtDate(s.first_ts)} – ${fmtDate(s.last_ts)}`;
             ${d.issues.map((i) => html`<li>${i}</li>`)}
           </ul>`
         : nothing}
+    `;
+  }
+
+  _renderDevice(r) {
+    const ieee = r.direction === "out" ? r.dst_ieee : r.src_ieee;
+    const d = ieee && this._devices[ieee];
+    if (!d || d.role === "Coordinator") return nothing;
+    const rows = [
+      ["Name", d.name + (d.area ? ` (${d.area})` : "")],
+      ["Model", [d.manufacturer, d.model].filter(Boolean).join(" · ")],
+      ["Type", [d.role, d.power].filter(Boolean).join(", ")],
+      ["Quirk", d.quirk || "none"],
+    ].filter(([, v]) => v);
+    return html`
+      <div class="section-label">Device</div>
+      <table class="kv">
+        ${rows.map(([k, v]) => html`<tr><th>${k}</th><td>${v}</td></tr>`)}
+      </table>
     `;
   }
 
@@ -806,7 +848,7 @@ Stored messages: ${fmtDate(s.first_ts)} – ${fmtDate(s.last_ts)}`;
           <b>Message #${r.id}</b>
           <button @click=${() => (this._selected = null)}>Close</button>
         </div>
-        ${this._renderLinks(r)} ${this._renderDecoded(r)}
+        ${this._renderLinks(r)} ${this._renderDecoded(r)} ${this._renderDevice(r)}
         <div class="section-label">Message</div>
         <table class="kv">
           ${fields.map(([k, v]) => html`<tr><th>${k}</th><td>${v}</td></tr>`)}
