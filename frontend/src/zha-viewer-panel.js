@@ -68,6 +68,33 @@ function fmtDate(ts) {
   return new Date(ts * 1000).toLocaleString();
 }
 
+function fmtDuration(seconds) {
+  const m = Math.floor(seconds / 60);
+  if (m < 1) return "under a minute";
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h} h ${String(m % 60).padStart(2, "0")} min`;
+  return `${Math.floor(h / 24)} d ${h % 24} h`;
+}
+
+function fmtClock(ts) {
+  const d = new Date(ts * 1000);
+  const sameDay = d.toDateString() === new Date().toDateString();
+  const time = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return sameDay ? time : `${d.toLocaleDateString([], { day: "numeric", month: "short" })} ${time}`;
+}
+
+const DEFAULT_FILTERS = Object.freeze({
+  ieee: "",
+  direction: "",
+  kind: "",
+  failed_only: false,
+  undecoded: false,
+  issue: "",
+  hide_loopback: true,
+  text: "",
+});
+
 function mb(bytes) {
   return (bytes / 1024 / 1024).toFixed(1);
 }
@@ -120,16 +147,7 @@ class ZhaViewerPanel extends LitElement {
     this._rows = [];
     this._devices = {};
     this._status = null;
-    this._filters = {
-      ieee: "",
-      direction: "",
-      kind: "",
-      failed_only: false,
-      undecoded: false,
-      issue: "",
-      hide_loopback: true,
-      text: "",
-    };
+    this._filters = { ...DEFAULT_FILTERS };
     this._paused = false;
     this._pending = [];
     this._selected = null;
@@ -320,6 +338,16 @@ class ZhaViewerPanel extends LitElement {
     }
   }
 
+  _clearFilters() {
+    clearTimeout(this._textDebounce);
+    this._filters = { ...DEFAULT_FILTERS };
+    this._reload();
+  }
+
+  _filtersChanged() {
+    return Object.keys(DEFAULT_FILTERS).some((k) => this._filters[k] !== DEFAULT_FILTERS[k]);
+  }
+
   _togglePause() {
     this._paused = !this._paused;
     if (!this._paused && this._pending.length) {
@@ -440,6 +468,7 @@ class ZhaViewerPanel extends LitElement {
         <span class="chip ${capturing ? "ok" : s.status === "off" ? "" : "warn"}" title=${s.status_detail || ""}
           >${s.status.replace(/_/g, " ")}</span
         >
+        ${capturing && s.capture_started ? this._renderSince(s) : nothing}
         ${s.status_detail ? html`<span class="muted small">${s.status_detail}</span>` : nothing}
         <span class="stat"><b>${s.messages}</b> stored</span>
         <span class="stat ${s.failed ? "bad" : ""}"><b>${s.failed}</b> failed</span>
@@ -460,6 +489,20 @@ class ZhaViewerPanel extends LitElement {
         <button class="danger" @click=${this._clear}>Clear</button>
       </div>
     `;
+  }
+
+  _renderSince(s) {
+    const started = s.capture_started;
+    let title = `Capturing since ${fmtDate(started)}`;
+    if (s.first_ts && s.last_ts) title += `
+Stored messages: ${fmtDate(s.first_ts)} – ${fmtDate(s.last_ts)}`;
+    // Cleared, or oldest messages removed by the memory limit: say what the list covers.
+    const partial = s.first_ts && s.first_ts - started > 60;
+    return html`<span class="stat" title=${title}
+      >since <b>${fmtClock(started)}</b> · ${fmtDuration(Date.now() / 1000 - started)}${partial
+        ? html` <span class="muted">(stored from ${fmtClock(s.first_ts)})</span>`
+        : nothing}</span
+    >`;
   }
 
   _renderTabs(s) {
@@ -588,6 +631,9 @@ class ZhaViewerPanel extends LitElement {
           .value=${f.text}
           @input=${(e) => this._setFilter("text", e.target.value)}
         />
+        <button ?disabled=${!this._filtersChanged()} @click=${this._clearFilters} title="Back to the default view">
+          Clear filters
+        </button>
       </div>
     `;
   }

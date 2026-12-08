@@ -58,6 +58,7 @@ class CaptureManager:
         self.status = STATUS_OFF
         self.status_detail = ""
         self.attach_count = 0
+        self.capture_started: float | None = None  # when the current capture began
 
         self._ezsp: Any = None
         self._cb_id: Any = None
@@ -222,6 +223,7 @@ class CaptureManager:
             "outgoing_payloads_active": self.policy_active,
             "queue_dropped": self.listener.dropped,
             "attach_count": self.attach_count,
+            "capture_started": self.capture_started,
         }
 
     @callback
@@ -403,6 +405,10 @@ class CaptureManager:
     def _set_status(self, status: str, detail: str = "") -> None:
         if (status, detail) == (self.status, self.status_detail):
             return
+        if status != STATUS_CAPTURING:
+            self.capture_started = None
+        elif self.status != STATUS_CAPTURING:
+            self.capture_started = time.time()
         self.status, self.status_detail = status, detail
         for cb in list(self._status_listeners):
             cb()

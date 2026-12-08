@@ -25,6 +25,8 @@ then add the integration as in step 4.
 ## Using it
 
 Open **Zigbee Traffic** in the sidebar (admins only):
+- **Status row:** capture on/off, when the current capture started and how long it has been running
+  (hover for the time range of the stored messages), message counts and memory use.
 - **Live log** of every message, newest first, with device names, cluster and command names, decoded
   data, LQI/RSSI and delivery status. Failed messages are shown in red.
 - **Decoded data:** payloads are decoded with zigpy's cluster definitions, with units where known
@@ -34,7 +36,7 @@ Open **Zigbee Traffic** in the sidebar (admins only):
   Hover over it to see why, or use the **Not fully decoded** filter to list them for investigation.
 - **Filters:** device, direction, type (messages / routing / joins), failed only, not fully decoded, hide
   loopback (the coordinator hearing its own broadcasts), and a search over cluster, command, data,
-  payload and IEEE.
+  payload and IEEE. **Clear filters** returns to the default view.
 - **Problems tab:** per-device totals of sent, received and failed messages, and these problems:
   - **ack lost:** sending failed, but the device answered, so only its acknowledgement was lost.
   - **failed:** sending failed and nothing came back.
