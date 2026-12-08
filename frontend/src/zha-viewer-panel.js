@@ -782,7 +782,7 @@ Stored messages: ${fmtDate(s.first_ts)} – ${fmtDate(s.last_ts)}`;
                 </th>
                 <td>
                   ${p.names?.some((n) => "value" in n)
-                    ? html`<b>${p.names.map((n) => ("value" in n ? show(n.value) : "")).filter(Boolean).join(", ")}</b>
+                    ? html`<b>${p.names.map((n) => ("value" in n ? show(n.value) + (n.unit ? ` ${n.unit}` : "") : "")).filter(Boolean).join(", ")}</b>
                         <span class="muted"> (raw ${show(p.raw)})</span>`
                     : html`<b>${show(p.raw)}</b>`}
                   <span class="muted small"> ${p.type}</span>

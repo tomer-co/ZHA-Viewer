@@ -154,6 +154,15 @@ class QuirkDecoderTests(unittest.TestCase):
         self.decoder.decode_row(row, None, {("dev", 1, 0xEF00, "in"): FakeValveCluster})
         self.assertEqual((row["cluster_name"], row["command_name"]), ("Tuya", "set_data_response"))
         self.assertEqual((row["summary"], row["decode_status"]), ("on_off True", "full"))
+        # A data point mapped to a ZCL attribute gets its units (smoke detector, battery enum 2 -> 200).
+        class SmokeCluster:
+            dp_to_attribute = {14: Mapping("power", "battery_percentage_remaining", converter=lambda x: {2: 200}[x])}
+
+        row = self.row("09cb02059b0e04000102", 0xEF00, command_id=2)
+        self.decoder.decode_row(row, None, {("dev", 1, 0xEF00, "in"): SmokeCluster})
+        self.assertEqual(row["summary"], "battery_percentage_remaining 100 %")
+        entry = json.loads(row["decoded"])["datapoints"][0]["names"][0]
+        self.assertEqual((entry["zcl_value"], entry["value"], entry["unit"]), (200, 100, "%"))
         # ZHA's acknowledgement of a time sync is named, with or without a quirk.
         ack = self.row("10370b2400", 0xEF00, direction="out", zcl_direction="to_server")
         self.decoder.decode_row(ack)

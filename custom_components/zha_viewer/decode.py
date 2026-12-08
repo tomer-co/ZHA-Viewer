@@ -177,6 +177,12 @@ class Decoder:
         self._foundation = foundation
         self._zdo = zdo_types
         self._registry: dict[int, Any] = {int(k): v for k, v in Cluster._registry.items()}  # noqa: SLF001
+        # Quirks name a Tuya data point's target cluster by its ep_attribute ("power").
+        self._by_ep_attribute: dict[str, int] = {}
+        for cid, cls in sorted(self._registry.items()):
+            name = getattr(cls, "ep_attribute", None)
+            if isinstance(name, str):
+                self._by_ep_attribute.setdefault(name, cid)
 
     # -- entry point -------------------------------------------------------
     def decode_row(
@@ -344,13 +350,27 @@ class Decoder:
             return None, None
         if device_cls is not None and not _is_generic(device_cls):
             decoded["definition"] = f"{device_cls.__module__}.{device_cls.__name__}"
-        for point in decoded.get("datapoints", []):
+        points = decoded.get("datapoints", [])
+        for point in points:
             for entry in point.get("names", []):
                 if "value" in entry:
                     entry["value"] = self._plain(entry["value"])
+                self._tuya_units(entry, point)
+        if any("unit" in e for p in points for e in p.get("names", [])):
+            summary = tuya.summary(points)
         if not row.get("command_name"):
             row["command_name"] = decoded["command"]
         return decoded, summary
+
+    def _tuya_units(self, entry: dict[str, Any], point: dict[str, Any]) -> None:
+        """Units for a data point mapped to a ZCL attribute (battery 200 -> 100 %)."""
+        cluster_id = self._by_ep_attribute.get(entry.get("cluster") or "")
+        if cluster_id is None:
+            return
+        item = {"name": entry.get("name"), "raw": entry.get("value", point.get("raw"))}
+        self._add_units(item, cluster_id, {})
+        if item.get("unit"):
+            entry["zcl_value"], entry["value"], entry["unit"] = item["raw"], item["value"], item["unit"]
 
     def _command_name(self, cls: Any, direction: str | None, command_id: Any) -> str | None:
         """Name the command a Default_Response answers.

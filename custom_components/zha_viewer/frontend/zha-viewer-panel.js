@@ -215,7 +215,7 @@ ${t}`}>?</span>`}_renderLinks(e){let t=ae(e),s=e.direction==="out"?t.includes("a
                   <div class="muted small">dp ${n.dp}</div>
                 </th>
                 <td>
-                  ${n.names?.some(c=>"value"in c)?l`<b>${n.names.map(c=>"value"in c?r(c.value):"").filter(Boolean).join(", ")}</b>
+                  ${n.names?.some(c=>"value"in c)?l`<b>${n.names.map(c=>"value"in c?r(c.value)+(c.unit?` ${c.unit}`:""):"").filter(Boolean).join(", ")}</b>
                         <span class="muted"> (raw ${r(n.raw)})</span>`:l`<b>${r(n.raw)}</b>`}
                   <span class="muted small"> ${n.type}</span>
                 </td>

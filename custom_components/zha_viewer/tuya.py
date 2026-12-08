@@ -105,7 +105,7 @@ def _data(
             issues.append(f"data point {dp} has no name" + ("" if quirk_cluster else " (no quirk)"))
         points.append(point)
     decoded["datapoints"] = points
-    return decoded, _summary(points), issues
+    return decoded, summary(points), issues
 
 
 def _value(dp_type: int, raw: bytes) -> Any:
@@ -193,14 +193,15 @@ def _converter_arg(dp_type: int, value: Any) -> Any:
     return value
 
 
-def _summary(points: list[dict[str, Any]]) -> str | None:
+def summary(points: list[dict[str, Any]]) -> str | None:
     parts = []
     for point in points:
         names = point.get("names")
         if names:
             for entry in names:
                 label = entry["name"] + (f"@{entry['endpoint']}" if entry.get("endpoint") else "")
-                parts.append(f"{label} {_fmt(entry.get('value', point['raw']))}")
+                unit = entry.get("unit")
+                parts.append(f"{label} {_fmt(entry.get('value', point['raw']))}" + (f" {unit}" if unit else ""))
         else:
             parts.append(f"dp{point['dp']} {_fmt(point['raw'])}")
     return ", ".join(parts) or None
