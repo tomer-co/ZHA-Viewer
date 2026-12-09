@@ -1410,7 +1410,10 @@ Stored messages: ${fmtDate(s.first_ts)} – ${fmtDate(s.last_ts)}`;
   static styles = css`
     :host {
       display: block;
-      height: 100%;
+      /* The panel's container in Home Assistant has no set height, so take the screen's:
+         then the log scrolls inside its own box and the page itself never scrolls. */
+      height: 100vh;
+      height: 100dvh;
       background: var(--primary-background-color);
       color: var(--primary-text-color);
       font-family: var(--paper-font-body1_-_font-family, Roboto, sans-serif);
@@ -1581,7 +1584,9 @@ Stored messages: ${fmtDate(s.first_ts)} – ${fmtDate(s.last_ts)}`;
     .details {
       overflow: auto;
       overscroll-behavior: contain;
-      /* Never taller than the list beside it, so the page itself doesn't scroll. */
+      /* Never taller than the list beside it. Sticky in case the page scrolls after all. */
+      position: sticky;
+      top: 0;
       align-self: start;
       max-height: 100%;
       box-sizing: border-box;
@@ -1750,7 +1755,7 @@ Stored messages: ${fmtDate(s.first_ts)} – ${fmtDate(s.last_ts)}`;
     }
     /* The log: only the table and the details scroll, each inside its own card. */
     .content.fixed {
-      overflow: hidden;
+      overflow: visible;
     }
     .content.fixed .table-wrap {
       overscroll-behavior: contain;
