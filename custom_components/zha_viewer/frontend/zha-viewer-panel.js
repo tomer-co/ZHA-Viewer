@@ -1,19 +1,24 @@
-var z=globalThis,F=z.ShadowRoot&&(z.ShadyCSS===void 0||z.ShadyCSS.nativeShadow)&&"adoptedStyleSheets"in Document.prototype&&"replace"in CSSStyleSheet.prototype,q=Symbol(),he=new WeakMap,M=class{constructor(e,t,s){if(this._$cssResult$=!0,s!==q)throw Error("CSSResult is not constructable. Use `unsafeCSS` or `css` instead.");this.cssText=e,this.t=t}get styleSheet(){let e=this.o,t=this.t;if(F&&e===void 0){let s=t!==void 0&&t.length===1;s&&(e=he.get(t)),e===void 0&&((this.o=e=new CSSStyleSheet).replaceSync(this.cssText),s&&he.set(t,e))}return e}toString(){return this.cssText}},pe=r=>new M(typeof r=="string"?r:r+"",void 0,q),Z=(r,...e)=>{let t=r.length===1?r[0]:e.reduce((s,i,a)=>s+(l=>{if(l._$cssResult$===!0)return l.cssText;if(typeof l=="number")return l;throw Error("Value passed to 'css' function must be a 'css' function result: "+l+". Use 'unsafeCSS' to pass non-literal values, but take care to ensure page security.")})(i)+r[a+1],r[0]);return new M(t,r,q)},ue=(r,e)=>{if(F)r.adoptedStyleSheets=e.map(t=>t instanceof CSSStyleSheet?t:t.styleSheet);else for(let t of e){let s=document.createElement("style"),i=z.litNonce;i!==void 0&&s.setAttribute("nonce",i),s.textContent=t.cssText,r.appendChild(s)}},K=F?r=>r:r=>r instanceof CSSStyleSheet?(e=>{let t="";for(let s of e.cssRules)t+=s.cssText;return pe(t)})(r):r;var{is:Oe,defineProperty:Pe,getOwnPropertyDescriptor:Re,getOwnPropertyNames:Le,getOwnPropertySymbols:He,getPrototypeOf:Ue}=Object,I=globalThis,_e=I.trustedTypes,ze=_e?_e.emptyScript:"",Fe=I.reactiveElementPolyfillSupport,N=(r,e)=>r,V={toAttribute(r,e){switch(e){case Boolean:r=r?ze:null;break;case Object:case Array:r=r==null?r:JSON.stringify(r)}return r},fromAttribute(r,e){let t=r;switch(e){case Boolean:t=r!==null;break;case Number:t=r===null?null:Number(r);break;case Object:case Array:try{t=JSON.parse(r)}catch{t=null}}return t}},$e=(r,e)=>!Oe(r,e),me={attribute:!0,type:String,converter:V,reflect:!1,useDefault:!1,hasChanged:$e};Symbol.metadata??=Symbol("metadata"),I.litPropertyMetadata??=new WeakMap;var $=class extends HTMLElement{static addInitializer(e){this._$Ei(),(this.l??=[]).push(e)}static get observedAttributes(){return this.finalize(),this._$Eh&&[...this._$Eh.keys()]}static createProperty(e,t=me){if(t.state&&(t.attribute=!1),this._$Ei(),this.prototype.hasOwnProperty(e)&&((t=Object.create(t)).wrapped=!0),this.elementProperties.set(e,t),!t.noAccessor){let s=Symbol(),i=this.getPropertyDescriptor(e,s,t);i!==void 0&&Pe(this.prototype,e,i)}}static getPropertyDescriptor(e,t,s){let{get:i,set:a}=Re(this.prototype,e)??{get(){return this[t]},set(l){this[t]=l}};return{get:i,set(l){let d=i?.call(this);a?.call(this,l),this.requestUpdate(e,d,s)},configurable:!0,enumerable:!0}}static getPropertyOptions(e){return this.elementProperties.get(e)??me}static _$Ei(){if(this.hasOwnProperty(N("elementProperties")))return;let e=Ue(this);e.finalize(),e.l!==void 0&&(this.l=[...e.l]),this.elementProperties=new Map(e.elementProperties)}static finalize(){if(this.hasOwnProperty(N("finalized")))return;if(this.finalized=!0,this._$Ei(),this.hasOwnProperty(N("properties"))){let t=this.properties,s=[...Le(t),...He(t)];for(let i of s)this.createProperty(i,t[i])}let e=this[Symbol.metadata];if(e!==null){let t=litPropertyMetadata.get(e);if(t!==void 0)for(let[s,i]of t)this.elementProperties.set(s,i)}this._$Eh=new Map;for(let[t,s]of this.elementProperties){let i=this._$Eu(t,s);i!==void 0&&this._$Eh.set(i,t)}this.elementStyles=this.finalizeStyles(this.styles)}static finalizeStyles(e){let t=[];if(Array.isArray(e)){let s=new Set(e.flat(1/0).reverse());for(let i of s)t.unshift(K(i))}else e!==void 0&&t.push(K(e));return t}static _$Eu(e,t){let s=t.attribute;return s===!1?void 0:typeof s=="string"?s:typeof e=="string"?e.toLowerCase():void 0}constructor(){super(),this._$Ep=void 0,this.isUpdatePending=!1,this.hasUpdated=!1,this._$Em=null,this._$Ev()}_$Ev(){this._$ES=new Promise(e=>this.enableUpdating=e),this._$AL=new Map,this._$E_(),this.requestUpdate(),this.constructor.l?.forEach(e=>e(this))}addController(e){(this._$EO??=new Set).add(e),this.renderRoot!==void 0&&this.isConnected&&e.hostConnected?.()}removeController(e){this._$EO?.delete(e)}_$E_(){let e=new Map,t=this.constructor.elementProperties;for(let s of t.keys())this.hasOwnProperty(s)&&(e.set(s,this[s]),delete this[s]);e.size>0&&(this._$Ep=e)}createRenderRoot(){let e=this.shadowRoot??this.attachShadow(this.constructor.shadowRootOptions);return ue(e,this.constructor.elementStyles),e}connectedCallback(){this.renderRoot??=this.createRenderRoot(),this.enableUpdating(!0),this._$EO?.forEach(e=>e.hostConnected?.())}enableUpdating(e){}disconnectedCallback(){this._$EO?.forEach(e=>e.hostDisconnected?.())}attributeChangedCallback(e,t,s){this._$AK(e,s)}_$ET(e,t){let s=this.constructor.elementProperties.get(e),i=this.constructor._$Eu(e,s);if(i!==void 0&&s.reflect===!0){let a=(s.converter?.toAttribute!==void 0?s.converter:V).toAttribute(t,s.type);this._$Em=e,a==null?this.removeAttribute(i):this.setAttribute(i,a),this._$Em=null}}_$AK(e,t){let s=this.constructor,i=s._$Eh.get(e);if(i!==void 0&&this._$Em!==i){let a=s.getPropertyOptions(i),l=typeof a.converter=="function"?{fromAttribute:a.converter}:a.converter?.fromAttribute!==void 0?a.converter:V;this._$Em=i;let d=l.fromAttribute(t,a.type);this[i]=d??this._$Ej?.get(i)??d,this._$Em=null}}requestUpdate(e,t,s,i=!1,a){if(e!==void 0){let l=this.constructor;if(i===!1&&(a=this[e]),s??=l.getPropertyOptions(e),!((s.hasChanged??$e)(a,t)||s.useDefault&&s.reflect&&a===this._$Ej?.get(e)&&!this.hasAttribute(l._$Eu(e,s))))return;this.C(e,t,s)}this.isUpdatePending===!1&&(this._$ES=this._$EP())}C(e,t,{useDefault:s,reflect:i,wrapped:a},l){s&&!(this._$Ej??=new Map).has(e)&&(this._$Ej.set(e,l??t??this[e]),a!==!0||l!==void 0)||(this._$AL.has(e)||(this.hasUpdated||s||(t=void 0),this._$AL.set(e,t)),i===!0&&this._$Em!==e&&(this._$Eq??=new Set).add(e))}async _$EP(){this.isUpdatePending=!0;try{await this._$ES}catch(t){Promise.reject(t)}let e=this.scheduleUpdate();return e!=null&&await e,!this.isUpdatePending}scheduleUpdate(){return this.performUpdate()}performUpdate(){if(!this.isUpdatePending)return;if(!this.hasUpdated){if(this.renderRoot??=this.createRenderRoot(),this._$Ep){for(let[i,a]of this._$Ep)this[i]=a;this._$Ep=void 0}let s=this.constructor.elementProperties;if(s.size>0)for(let[i,a]of s){let{wrapped:l}=a,d=this[i];l!==!0||this._$AL.has(i)||d===void 0||this.C(i,void 0,a,d)}}let e=!1,t=this._$AL;try{e=this.shouldUpdate(t),e?(this.willUpdate(t),this._$EO?.forEach(s=>s.hostUpdate?.()),this.update(t)):this._$EM()}catch(s){throw e=!1,this._$EM(),s}e&&this._$AE(t)}willUpdate(e){}_$AE(e){this._$EO?.forEach(t=>t.hostUpdated?.()),this.hasUpdated||(this.hasUpdated=!0,this.firstUpdated(e)),this.updated(e)}_$EM(){this._$AL=new Map,this.isUpdatePending=!1}get updateComplete(){return this.getUpdateComplete()}getUpdateComplete(){return this._$ES}shouldUpdate(e){return!0}update(e){this._$Eq&&=this._$Eq.forEach(t=>this._$ET(t,this[t])),this._$EM()}updated(e){}firstUpdated(e){}};$.elementStyles=[],$.shadowRootOptions={mode:"open"},$[N("elementProperties")]=new Map,$[N("finalized")]=new Map,Fe?.({ReactiveElement:$}),(I.reactiveElementVersions??=[]).push("2.1.2");var te=globalThis,ge=r=>r,W=te.trustedTypes,fe=W?W.createPolicy("lit-html",{createHTML:r=>r}):void 0,ke="$lit$",b=`lit$${Math.random().toFixed(9).slice(2)}$`,Se="?"+b,Ie=`<${Se}>`,w=document,O=()=>w.createComment(""),P=r=>r===null||typeof r!="object"&&typeof r!="function",se=Array.isArray,We=r=>se(r)||typeof r?.[Symbol.iterator]=="function",J=`[ 	
-\f\r]`,j=/<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g,be=/-->/g,ve=/>/g,y=RegExp(`>|${J}(?:([^\\s"'>=/]+)(${J}*=${J}*(?:[^ 	
-\f\r"'\`<>=]|("|')|))|$)`,"g"),ye=/'/g,xe=/"/g,Ae=/^(?:script|style|textarea|title)$/i,ie=r=>(e,...t)=>({_$litType$:r,strings:e,values:t}),o=ie(1),nt=ie(2),ot=ie(3),k=Symbol.for("lit-noChange"),c=Symbol.for("lit-nothing"),we=new WeakMap,x=w.createTreeWalker(w,129);function Ce(r,e){if(!se(r)||!r.hasOwnProperty("raw"))throw Error("invalid template strings array");return fe!==void 0?fe.createHTML(e):e}var Be=(r,e)=>{let t=r.length-1,s=[],i,a=e===2?"<svg>":e===3?"<math>":"",l=j;for(let d=0;d<t;d++){let n=r[d],h,u,p=-1,_=0;for(;_<n.length&&(l.lastIndex=_,u=l.exec(n),u!==null);)_=l.lastIndex,l===j?u[1]==="!--"?l=be:u[1]!==void 0?l=ve:u[2]!==void 0?(Ae.test(u[2])&&(i=RegExp("</"+u[2],"g")),l=y):u[3]!==void 0&&(l=y):l===y?u[0]===">"?(l=i??j,p=-1):u[1]===void 0?p=-2:(p=l.lastIndex-u[2].length,h=u[1],l=u[3]===void 0?y:u[3]==='"'?xe:ye):l===xe||l===ye?l=y:l===be||l===ve?l=j:(l=y,i=void 0);let f=l===y&&r[d+1].startsWith("/>")?" ":"";a+=l===j?n+Ie:p>=0?(s.push(h),n.slice(0,p)+ke+n.slice(p)+b+f):n+b+(p===-2?d:f)}return[Ce(r,a+(r[t]||"<?>")+(e===2?"</svg>":e===3?"</math>":"")),s]},R=class r{constructor({strings:e,_$litType$:t},s){let i;this.parts=[];let a=0,l=0,d=e.length-1,n=this.parts,[h,u]=Be(e,t);if(this.el=r.createElement(h,s),x.currentNode=this.el.content,t===2||t===3){let p=this.el.content.firstChild;p.replaceWith(...p.childNodes)}for(;(i=x.nextNode())!==null&&n.length<d;){if(i.nodeType===1){if(i.hasAttributes())for(let p of i.getAttributeNames())if(p.endsWith(ke)){let _=u[l++],f=i.getAttribute(p).split(b),U=/([.?@])?(.*)/.exec(_);n.push({type:1,index:a,name:U[2],strings:f,ctor:U[1]==="."?X:U[1]==="?"?G:U[1]==="@"?Y:C}),i.removeAttribute(p)}else p.startsWith(b)&&(n.push({type:6,index:a}),i.removeAttribute(p));if(Ae.test(i.tagName)){let p=i.textContent.split(b),_=p.length-1;if(_>0){i.textContent=W?W.emptyScript:"";for(let f=0;f<_;f++)i.append(p[f],O()),x.nextNode(),n.push({type:2,index:++a});i.append(p[_],O())}}}else if(i.nodeType===8)if(i.data===Se)n.push({type:2,index:a});else{let p=-1;for(;(p=i.data.indexOf(b,p+1))!==-1;)n.push({type:7,index:a}),p+=b.length-1}a++}}static createElement(e,t){let s=w.createElement("template");return s.innerHTML=e,s}};function A(r,e,t=r,s){if(e===k)return e;let i=s!==void 0?t._$Co?.[s]:t._$Cl,a=P(e)?void 0:e._$litDirective$;return i?.constructor!==a&&(i?._$AO?.(!1),a===void 0?i=void 0:(i=new a(r),i._$AT(r,t,s)),s!==void 0?(t._$Co??=[])[s]=i:t._$Cl=i),i!==void 0&&(e=A(r,i._$AS(r,e.values),i,s)),e}var Q=class{constructor(e,t){this._$AV=[],this._$AN=void 0,this._$AD=e,this._$AM=t}get parentNode(){return this._$AM.parentNode}get _$AU(){return this._$AM._$AU}u(e){let{el:{content:t},parts:s}=this._$AD,i=(e?.creationScope??w).importNode(t,!0);x.currentNode=i;let a=x.nextNode(),l=0,d=0,n=s[0];for(;n!==void 0;){if(l===n.index){let h;n.type===2?h=new L(a,a.nextSibling,this,e):n.type===1?h=new n.ctor(a,n.name,n.strings,this,e):n.type===6&&(h=new ee(a,this,e)),this._$AV.push(h),n=s[++d]}l!==n?.index&&(a=x.nextNode(),l++)}return x.currentNode=w,i}p(e){let t=0;for(let s of this._$AV)s!==void 0&&(s.strings!==void 0?(s._$AI(e,s,t),t+=s.strings.length-2):s._$AI(e[t])),t++}},L=class r{get _$AU(){return this._$AM?._$AU??this._$Cv}constructor(e,t,s,i){this.type=2,this._$AH=c,this._$AN=void 0,this._$AA=e,this._$AB=t,this._$AM=s,this.options=i,this._$Cv=i?.isConnected??!0}get parentNode(){let e=this._$AA.parentNode,t=this._$AM;return t!==void 0&&e?.nodeType===11&&(e=t.parentNode),e}get startNode(){return this._$AA}get endNode(){return this._$AB}_$AI(e,t=this){e=A(this,e,t),P(e)?e===c||e==null||e===""?(this._$AH!==c&&this._$AR(),this._$AH=c):e!==this._$AH&&e!==k&&this._(e):e._$litType$!==void 0?this.$(e):e.nodeType!==void 0?this.T(e):We(e)?this.k(e):this._(e)}O(e){return this._$AA.parentNode.insertBefore(e,this._$AB)}T(e){this._$AH!==e&&(this._$AR(),this._$AH=this.O(e))}_(e){this._$AH!==c&&P(this._$AH)?this._$AA.nextSibling.data=e:this.T(w.createTextNode(e)),this._$AH=e}$(e){let{values:t,_$litType$:s}=e,i=typeof s=="number"?this._$AC(e):(s.el===void 0&&(s.el=R.createElement(Ce(s.h,s.h[0]),this.options)),s);if(this._$AH?._$AD===i)this._$AH.p(t);else{let a=new Q(i,this),l=a.u(this.options);a.p(t),this.T(l),this._$AH=a}}_$AC(e){let t=we.get(e.strings);return t===void 0&&we.set(e.strings,t=new R(e)),t}k(e){se(this._$AH)||(this._$AH=[],this._$AR());let t=this._$AH,s,i=0;for(let a of e)i===t.length?t.push(s=new r(this.O(O()),this.O(O()),this,this.options)):s=t[i],s._$AI(a),i++;i<t.length&&(this._$AR(s&&s._$AB.nextSibling,i),t.length=i)}_$AR(e=this._$AA.nextSibling,t){for(this._$AP?.(!1,!0,t);e!==this._$AB;){let s=ge(e).nextSibling;ge(e).remove(),e=s}}setConnected(e){this._$AM===void 0&&(this._$Cv=e,this._$AP?.(e))}},C=class{get tagName(){return this.element.tagName}get _$AU(){return this._$AM._$AU}constructor(e,t,s,i,a){this.type=1,this._$AH=c,this._$AN=void 0,this.element=e,this.name=t,this._$AM=i,this.options=a,s.length>2||s[0]!==""||s[1]!==""?(this._$AH=Array(s.length-1).fill(new String),this.strings=s):this._$AH=c}_$AI(e,t=this,s,i){let a=this.strings,l=!1;if(a===void 0)e=A(this,e,t,0),l=!P(e)||e!==this._$AH&&e!==k,l&&(this._$AH=e);else{let d=e,n,h;for(e=a[0],n=0;n<a.length-1;n++)h=A(this,d[s+n],t,n),h===k&&(h=this._$AH[n]),l||=!P(h)||h!==this._$AH[n],h===c?e=c:e!==c&&(e+=(h??"")+a[n+1]),this._$AH[n]=h}l&&!i&&this.j(e)}j(e){e===c?this.element.removeAttribute(this.name):this.element.setAttribute(this.name,e??"")}},X=class extends C{constructor(){super(...arguments),this.type=3}j(e){this.element[this.name]=e===c?void 0:e}},G=class extends C{constructor(){super(...arguments),this.type=4}j(e){this.element.toggleAttribute(this.name,!!e&&e!==c)}},Y=class extends C{constructor(e,t,s,i,a){super(e,t,s,i,a),this.type=5}_$AI(e,t=this){if((e=A(this,e,t,0)??c)===k)return;let s=this._$AH,i=e===c&&s!==c||e.capture!==s.capture||e.once!==s.once||e.passive!==s.passive,a=e!==c&&(s===c||i);i&&this.element.removeEventListener(this.name,this,s),a&&this.element.addEventListener(this.name,this,e),this._$AH=e}handleEvent(e){typeof this._$AH=="function"?this._$AH.call(this.options?.host??this.element,e):this._$AH.handleEvent(e)}},ee=class{constructor(e,t,s){this.element=e,this.type=6,this._$AN=void 0,this._$AM=t,this.options=s}get _$AU(){return this._$AM._$AU}_$AI(e){A(this,e)}};var qe=te.litHtmlPolyfillSupport;qe?.(R,L),(te.litHtmlVersions??=[]).push("3.3.3");var Ee=(r,e,t)=>{let s=t?.renderBefore??e,i=s._$litPart$;if(i===void 0){let a=t?.renderBefore??null;s._$litPart$=i=new L(e.insertBefore(O(),a),a,void 0,t??{})}return i._$AI(r),i};var ae=globalThis,v=class extends ${constructor(){super(...arguments),this.renderOptions={host:this},this._$Do=void 0}createRenderRoot(){let e=super.createRenderRoot();return this.renderOptions.renderBefore??=e.firstChild,e}update(e){let t=this.render();this.hasUpdated||(this.renderOptions.isConnected=this.isConnected),super.update(e),this._$Do=Ee(t,this.renderRoot,this.renderOptions)}connectedCallback(){super.connectedCallback(),this._$Do?.setConnected(!0)}disconnectedCallback(){super.disconnectedCallback(),this._$Do?.setConnected(!1)}render(){return k}};v._$litElement$=!0,v.finalized=!0,ae.litElementHydrateSupport?.({LitElement:v});var Ze=ae.litElementPolyfillSupport;Ze?.({LitElement:v});(ae.litElementVersions??=[]).push("4.2.2");var re=1e3,B=300,Ke=5e3,ne={rx:"Received",tx:"Sent",route_record:"Route record",route_error:"Route error",join:"Join / rejoin",decode_error:"Decode error",unknown:"Unknown"},Ve={"":"All types",messages:"Messages (sent + received)",route:"Routing (records + errors)",join:"Joins / rejoins"},Je={messages:["rx","tx"],route:["route_record","route_error"],join:["join"]},g={ack_lost:{label:"ack lost",text:"Sending failed, but the device answered: it received the message and only its acknowledgement was lost."},ack_lost_likely:{label:"ack lost?",text:'Sending failed, but the device sent something on the same cluster meanwhile, so it probably received it. Turn on "Record outgoing message contents" for exact matching.'},delivery_failed:{label:"failed",text:"Sending failed and nothing came back from the device."},no_reply:{label:"no reply",text:"Delivered, but the expected reply didn't arrive within 20 seconds. Requests many devices don't support (routing and binding tables) are only flagged if the device has answered one before."},retry:{label:"retry",text:"The same message was sent again (same destination, transaction number and contents)."},duplicate:{label:"duplicate",text:"The same message was received again (same source, transaction number and contents)."},burst:{label:"burst",text:"The device sent 60 or more messages of its own within a minute (normal devices send at most about 25). Usually a firmware fault or a device that keeps restarting."}},le=r=>(r.issues||"").split(",").filter(Boolean),m=r=>r==null?"":"0x"+r.toString(16).padStart(4,"0");function Te(r){let e=new Date(r*1e3),t=(s,i=2)=>String(s).padStart(i,"0");return`${t(e.getHours())}:${t(e.getMinutes())}:${t(e.getSeconds())}.${t(e.getMilliseconds(),3)}`}function E(r){return new Date(r*1e3).toLocaleString()}function De(r){let e=Math.floor(r/60);if(e<1)return"under a minute";if(e<60)return`${e} min`;let t=Math.floor(e/60);return t<24?`${t} h ${String(e%60).padStart(2,"0")} min`:`${Math.floor(t/24)} d ${t%24} h`}function S(r){let e=new Date(r*1e3),t=e.toDateString()===new Date().toDateString(),s=e.toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});return t?s:`${e.toLocaleDateString([],{day:"numeric",month:"short"})} ${s}`}function de(r){return r==null?"":r<90?`${Math.round(r)} s`:r<5400?`${Math.round(r/60)} min`:`${(r/3600).toFixed(1)} h`}function Me(r){return r?`${de(Math.max(0,Date.now()/1e3-r))} ago`:"\u2014"}var Ne=r=>r==null?"":r>=1e4?`${(r/1e3).toFixed(1)} s`:`${Math.round(r)} ms`;function Qe(r){return r===60?"minute":r===3600?"hour":r<3600?`${r/60} minutes`:`${r/3600} hours`}var T=(r,e=0)=>r==null?"":`${(r*100).toFixed(e)}%`,D=r=>r==null?"":r>=100?Math.round(r).toString():String(r),Xe={900:"Last 15 min",3600:"Last hour",21600:"Last 6 hours",86400:"Last 24 hours","":"All stored"},Ge=3,Ye={light:{received:"#257de0",sent:"#f47230",failed:"#dc3c3d"},dark:{received:"#338ced",sent:"#e76624",failed:"#dc3c3d"}},oe={silent:{label:"silent",order:0,text:"Quiet for much longer than usual"},not_heard:{label:"not heard",order:1,text:"Nothing received from it since capturing started"},learning:{label:"learning",order:2,text:"Not heard often enough yet to know its usual interval"},ok:{label:"ok",order:3,text:"Heard within its usual interval"},not_capturing:{label:"\u2014",order:4,text:"Capture is off"}},H=Object.freeze({ieee:"",direction:"",kind:"",failed_only:!1,undecoded:!1,issue:"",hide_loopback:!0,text:""});function je(r){return(r/1024/1024).toFixed(1)}function et(r,e){if(e.ieee&&r.src_ieee!==e.ieee&&r.dst_ieee!==e.ieee||e.direction&&r.direction!==e.direction||e.kinds&&e.kinds.length&&!e.kinds.includes(r.kind)||e.failed_only&&r.status!=="failed")return!1;if(e.issue){let s=le(r);if(e.issue==="any"?!s.length:!s.includes(e.issue))return!1}if(e.undecoded&&r.decode_status!=="partial"&&r.decode_status!=="raw"||e.cluster!=null&&r.cluster!==e.cluster||e.hide_loopback!==!1&&r.ezsp_type&&r.ezsp_type.includes("LOOPBACK"))return!1;let t=(e.text||"").trim().toLowerCase();return!(t&&![r.cluster_name,r.command_name,r.payload_hex,r.src_ieee,r.dst_ieee,r.status_name,r.summary].filter(Boolean).join(" ").toLowerCase().includes(t))}function tt(r){let e=10**Math.floor(Math.log10(r));for(let t of[1,2,4,6,8,10])if(r<=t*e)return Math.max(2,t*e);return r}var ce=class extends v{static properties={hass:{attribute:!1},narrow:{type:Boolean},panel:{attribute:!1},_rows:{state:!0},_devices:{state:!0},_status:{state:!0},_filters:{state:!0},_paused:{state:!0},_pending:{state:!0},_selected:{state:!0},_error:{state:!0},_loading:{state:!0},_hasOlder:{state:!0},_tab:{state:!0},_problems:{state:!0},_stats:{state:!0},_statsWindow:{state:!0},_statsDevice:{state:!0},_statsSort:{state:!0},_hover:{state:!0},_health:{state:!0},_allCounters:{state:!0}};constructor(){super(),this._rows=[],this._devices={},this._status=null,this._filters={...H},this._paused=!1,this._pending=[],this._selected=null,this._error="",this._loading=!1,this._hasOlder=!1,this._tab="messages",this._problems=null,this._stats=null,this._statsWindow="3600",this._statsDevice="",this._statsSort="messages",this._hover=null,this._health=null,this._allCounters=!1,this._ticks=0,this._started=!1,this._unsub=null,this._timer=null,this._textDebounce=null}updated(e){e.has("hass")&&this.hass&&!this._started&&(this._started=!0,this._start())}connectedCallback(){super.connectedCallback(),this._started&&this._start()}disconnectedCallback(){super.disconnectedCallback(),this._stop()}async _start(){this._stop();try{await Promise.all([this._loadDevices(),this._loadStatus(),this._loadHealth()]),await this._reload(),this._unsub=await this.hass.connection.subscribeMessage(e=>this._onRows(e.rows,e.updates),{type:"zha_viewer/subscribe"}),this._timer=setInterval(()=>{this._ticks+=1,this._loadStatus(),this._tab==="problems"&&this._loadProblems(),this._tab==="statistics"&&this._ticks%Ge===0&&this._loadStats(),(this._tab==="health"||this._ticks%12===0)&&this._loadHealth()},Ke),this._error=""}catch(e){this._error=e?.message||String(e)}}_stop(){this._unsub&&(this._unsub(),this._unsub=null),this._timer&&(clearInterval(this._timer),this._timer=null)}_apiFilters(){let e=this._filters;return{ieee:e.ieee||null,direction:e.direction||null,kinds:Je[e.kind]||null,failed_only:e.failed_only,undecoded:e.undecoded,issue:e.issue||null,hide_loopback:e.hide_loopback,text:e.text||null}}async _loadDevices(){this._devices=await this.hass.callWS({type:"zha_viewer/devices"})}async _loadProblems(){try{this._problems=await this.hass.callWS({type:"zha_viewer/problems",filters:{hide_loopback:this._filters.hide_loopback}})}catch(e){this._error=e?.message||String(e)}}async _loadStats(){try{let e=this._statsWindow?Date.now()/1e3-Number(this._statsWindow):null;this._stats=await this.hass.callWS({type:"zha_viewer/statistics",since:e,ieee:this._statsDevice||null})}catch(e){this._error=e?.message||String(e)}}async _loadHealth(){try{this._health=await this.hass.callWS({type:"zha_viewer/health"})}catch(e){this._error=e?.message||String(e)}}async _loadStatus(){try{this._status=await this.hass.callWS({type:"zha_viewer/status"})}catch(e){this._error=e?.message||String(e)}}async _reload(){this._loading=!0;try{let e=await this.hass.callWS({type:"zha_viewer/messages",filters:this._apiFilters(),limit:B});this._rows=e,this._pending=[],this._hasOlder=e.length===B}finally{this._loading=!1}}async _loadOlder(){if(this._rows.length){this._loading=!0;try{let e=await this.hass.callWS({type:"zha_viewer/messages",filters:this._apiFilters(),before_id:this._rows[this._rows.length-1].id,limit:B});this._rows=[...this._rows,...e],this._hasOlder=e.length===B}finally{this._loading=!1}}}_onRows(e,t){if(t?.length&&this._applyUpdates(t),!e?.length)return;let s=this._apiFilters(),i=e.filter(l=>et(l,s)).reverse();if(!i.length)return;if(i.some(l=>l.src_ieee&&!this._devices[l.src_ieee]||l.dst_ieee&&!this._devices[l.dst_ieee])&&this._loadDevices(),this._paused){this._pending=[...i,...this._pending].slice(0,re);return}this._rows=[...i,...this._rows].slice(0,re)}_applyUpdates(e){let t=new Map(e.map(i=>[i.id,i])),s=i=>i.some(a=>t.has(a.id))?i.map(a=>t.get(a.id)||a):i;this._rows=s(this._rows),this._pending=s(this._pending),this._selected&&t.has(this._selected.id)&&(this._selected=t.get(this._selected.id))}async _select(e){let t=this._rows.find(s=>s.id===e)||this._pending.find(s=>s.id===e);t||(t=(await this.hass.callWS({type:"zha_viewer/get",ids:[e]}))[0]),t?this._selected=t:this._error=`Message #${e} is no longer stored.`}_setTab(e){this._tab=e,e==="problems"&&this._loadProblems(),e==="statistics"&&this._loadStats(),e==="health"&&(this._loadHealth(),this._loadDevices())}_setStatsWindow(e){this._statsWindow=e,this._loadStats()}_setStatsDevice(e){this._statsDevice=this._statsDevice===e?"":e,this._hover=null,this._loadStats()}_showDeviceMessages(e){this._filters={...H,ieee:e},this._tab="messages",this._reload()}_showDeviceProblems(e){this._filters={...this._filters,ieee:e,issue:"any"},this._tab="messages",this._reload()}_setFilter(e,t){this._filters={...this._filters,[e]:t},e==="text"?(clearTimeout(this._textDebounce),this._textDebounce=setTimeout(()=>this._reload(),300)):this._reload()}_clearFilters(){clearTimeout(this._textDebounce),this._filters={...H},this._reload()}_filtersChanged(){return Object.keys(H).some(e=>this._filters[e]!==H[e])}_togglePause(){this._paused=!this._paused,!this._paused&&this._pending.length&&(this._rows=[...this._pending,...this._rows].slice(0,re),this._pending=[])}async _toggleCapture(e){await this.hass.callWS({type:"zha_viewer/set_capture",enabled:e.target.checked}),await this._loadStatus()}async _clear(){confirm("Delete all captured messages from memory?")&&(await this.hass.callWS({type:"zha_viewer/clear"}),this._rows=[],this._pending=[],this._selected=null,await this._loadStatus())}async _export(){let e=`/api/zha_viewer/export?filters=${encodeURIComponent(JSON.stringify(this._apiFilters()))}`,t=await this.hass.fetchWithAuth(e);if(!t.ok){this._error=`Export failed: HTTP ${t.status}`;return}let s=await t.blob(),i=/filename="([^"]+)"/.exec(t.headers.get("Content-Disposition")||"")?.[1]||"zha_viewer.jsonl",a=document.createElement("a");a.href=URL.createObjectURL(s),a.download=i,a.click(),setTimeout(()=>URL.revokeObjectURL(a.href),1e4)}_deviceName(e,t){let s=e&&this._devices[e];return s?s.role==="Coordinator"?"Coordinator":s.name:e||(t==null?"\u2014":t>=65528?`Broadcast ${m(t)}`:`NWK ${m(t)}`)}_target(e){return e.dst_mode==="multicast"?`Group ${m(e.group_id)}`:e.dst_mode==="broadcast"&&!e.dst_ieee?e.dst_nwk!=null?`Broadcast ${m(e.dst_nwk)}`:"Broadcast":this._deviceName(e.dst_ieee,e.dst_nwk)}_cluster(e){return e.kind!=="rx"&&e.kind!=="tx"?"":e.cluster_name?`${e.cluster_name}`:m(e.cluster)}_command(e){switch(e.kind){case"rx":case"tx":return e.command_name?e.command_name.replace(/_/g," "):e.command_id!=null?`cmd 0x${e.command_id.toString(16).padStart(2,"0")}`:e.kind==="tx"?"(contents not recorded)":"";case"route_record":return`via ${(e.relays||[]).map(t=>this._nameForNwk(t)).join(" \u2192 ")||"direct"}`;case"join":return(e.status_name||"").replace(/_/g," ").toLowerCase();default:return ne[e.kind]||e.kind}}_nameForNwk(e){let t=Object.entries(this._devices).find(([,s])=>s.nwk===e);return t?this._deviceName(t[0],e):`NWK ${m(e)}`}_sortedDevices(){return Object.entries(this._devices).filter(([,e])=>e.role!=="Coordinator").sort((e,t)=>e[1].name.localeCompare(t[1].name))}render(){let e=this._status;return o`
+var z=globalThis,F=z.ShadowRoot&&(z.ShadyCSS===void 0||z.ShadyCSS.nativeShadow)&&"adoptedStyleSheets"in Document.prototype&&"replace"in CSSStyleSheet.prototype,Z=Symbol(),he=new WeakMap,N=class{constructor(e,t,i){if(this._$cssResult$=!0,i!==Z)throw Error("CSSResult is not constructable. Use `unsafeCSS` or `css` instead.");this.cssText=e,this.t=t}get styleSheet(){let e=this.o,t=this.t;if(F&&e===void 0){let i=t!==void 0&&t.length===1;i&&(e=he.get(t)),e===void 0&&((this.o=e=new CSSStyleSheet).replaceSync(this.cssText),i&&he.set(t,e))}return e}toString(){return this.cssText}},pe=r=>new N(typeof r=="string"?r:r+"",void 0,Z),K=(r,...e)=>{let t=r.length===1?r[0]:e.reduce((i,s,o)=>i+(a=>{if(a._$cssResult$===!0)return a.cssText;if(typeof a=="number")return a;throw Error("Value passed to 'css' function must be a 'css' function result: "+a+". Use 'unsafeCSS' to pass non-literal values, but take care to ensure page security.")})(s)+r[o+1],r[0]);return new N(t,r,Z)},ue=(r,e)=>{if(F)r.adoptedStyleSheets=e.map(t=>t instanceof CSSStyleSheet?t:t.styleSheet);else for(let t of e){let i=document.createElement("style"),s=z.litNonce;s!==void 0&&i.setAttribute("nonce",s),i.textContent=t.cssText,r.appendChild(i)}},V=F?r=>r:r=>r instanceof CSSStyleSheet?(e=>{let t="";for(let i of e.cssRules)t+=i.cssText;return pe(t)})(r):r;var{is:Re,defineProperty:Oe,getOwnPropertyDescriptor:Pe,getOwnPropertyNames:Le,getOwnPropertySymbols:He,getPrototypeOf:Ue}=Object,I=globalThis,_e=I.trustedTypes,ze=_e?_e.emptyScript:"",Fe=I.reactiveElementPolyfillSupport,j=(r,e)=>r,J={toAttribute(r,e){switch(e){case Boolean:r=r?ze:null;break;case Object:case Array:r=r==null?r:JSON.stringify(r)}return r},fromAttribute(r,e){let t=r;switch(e){case Boolean:t=r!==null;break;case Number:t=r===null?null:Number(r);break;case Object:case Array:try{t=JSON.parse(r)}catch{t=null}}return t}},$e=(r,e)=>!Re(r,e),me={attribute:!0,type:String,converter:J,reflect:!1,useDefault:!1,hasChanged:$e};Symbol.metadata??=Symbol("metadata"),I.litPropertyMetadata??=new WeakMap;var f=class extends HTMLElement{static addInitializer(e){this._$Ei(),(this.l??=[]).push(e)}static get observedAttributes(){return this.finalize(),this._$Eh&&[...this._$Eh.keys()]}static createProperty(e,t=me){if(t.state&&(t.attribute=!1),this._$Ei(),this.prototype.hasOwnProperty(e)&&((t=Object.create(t)).wrapped=!0),this.elementProperties.set(e,t),!t.noAccessor){let i=Symbol(),s=this.getPropertyDescriptor(e,i,t);s!==void 0&&Oe(this.prototype,e,s)}}static getPropertyDescriptor(e,t,i){let{get:s,set:o}=Pe(this.prototype,e)??{get(){return this[t]},set(a){this[t]=a}};return{get:s,set(a){let n=s?.call(this);o?.call(this,a),this.requestUpdate(e,n,i)},configurable:!0,enumerable:!0}}static getPropertyOptions(e){return this.elementProperties.get(e)??me}static _$Ei(){if(this.hasOwnProperty(j("elementProperties")))return;let e=Ue(this);e.finalize(),e.l!==void 0&&(this.l=[...e.l]),this.elementProperties=new Map(e.elementProperties)}static finalize(){if(this.hasOwnProperty(j("finalized")))return;if(this.finalized=!0,this._$Ei(),this.hasOwnProperty(j("properties"))){let t=this.properties,i=[...Le(t),...He(t)];for(let s of i)this.createProperty(s,t[s])}let e=this[Symbol.metadata];if(e!==null){let t=litPropertyMetadata.get(e);if(t!==void 0)for(let[i,s]of t)this.elementProperties.set(i,s)}this._$Eh=new Map;for(let[t,i]of this.elementProperties){let s=this._$Eu(t,i);s!==void 0&&this._$Eh.set(s,t)}this.elementStyles=this.finalizeStyles(this.styles)}static finalizeStyles(e){let t=[];if(Array.isArray(e)){let i=new Set(e.flat(1/0).reverse());for(let s of i)t.unshift(V(s))}else e!==void 0&&t.push(V(e));return t}static _$Eu(e,t){let i=t.attribute;return i===!1?void 0:typeof i=="string"?i:typeof e=="string"?e.toLowerCase():void 0}constructor(){super(),this._$Ep=void 0,this.isUpdatePending=!1,this.hasUpdated=!1,this._$Em=null,this._$Ev()}_$Ev(){this._$ES=new Promise(e=>this.enableUpdating=e),this._$AL=new Map,this._$E_(),this.requestUpdate(),this.constructor.l?.forEach(e=>e(this))}addController(e){(this._$EO??=new Set).add(e),this.renderRoot!==void 0&&this.isConnected&&e.hostConnected?.()}removeController(e){this._$EO?.delete(e)}_$E_(){let e=new Map,t=this.constructor.elementProperties;for(let i of t.keys())this.hasOwnProperty(i)&&(e.set(i,this[i]),delete this[i]);e.size>0&&(this._$Ep=e)}createRenderRoot(){let e=this.shadowRoot??this.attachShadow(this.constructor.shadowRootOptions);return ue(e,this.constructor.elementStyles),e}connectedCallback(){this.renderRoot??=this.createRenderRoot(),this.enableUpdating(!0),this._$EO?.forEach(e=>e.hostConnected?.())}enableUpdating(e){}disconnectedCallback(){this._$EO?.forEach(e=>e.hostDisconnected?.())}attributeChangedCallback(e,t,i){this._$AK(e,i)}_$ET(e,t){let i=this.constructor.elementProperties.get(e),s=this.constructor._$Eu(e,i);if(s!==void 0&&i.reflect===!0){let o=(i.converter?.toAttribute!==void 0?i.converter:J).toAttribute(t,i.type);this._$Em=e,o==null?this.removeAttribute(s):this.setAttribute(s,o),this._$Em=null}}_$AK(e,t){let i=this.constructor,s=i._$Eh.get(e);if(s!==void 0&&this._$Em!==s){let o=i.getPropertyOptions(s),a=typeof o.converter=="function"?{fromAttribute:o.converter}:o.converter?.fromAttribute!==void 0?o.converter:J;this._$Em=s;let n=a.fromAttribute(t,o.type);this[s]=n??this._$Ej?.get(s)??n,this._$Em=null}}requestUpdate(e,t,i,s=!1,o){if(e!==void 0){let a=this.constructor;if(s===!1&&(o=this[e]),i??=a.getPropertyOptions(e),!((i.hasChanged??$e)(o,t)||i.useDefault&&i.reflect&&o===this._$Ej?.get(e)&&!this.hasAttribute(a._$Eu(e,i))))return;this.C(e,t,i)}this.isUpdatePending===!1&&(this._$ES=this._$EP())}C(e,t,{useDefault:i,reflect:s,wrapped:o},a){i&&!(this._$Ej??=new Map).has(e)&&(this._$Ej.set(e,a??t??this[e]),o!==!0||a!==void 0)||(this._$AL.has(e)||(this.hasUpdated||i||(t=void 0),this._$AL.set(e,t)),s===!0&&this._$Em!==e&&(this._$Eq??=new Set).add(e))}async _$EP(){this.isUpdatePending=!0;try{await this._$ES}catch(t){Promise.reject(t)}let e=this.scheduleUpdate();return e!=null&&await e,!this.isUpdatePending}scheduleUpdate(){return this.performUpdate()}performUpdate(){if(!this.isUpdatePending)return;if(!this.hasUpdated){if(this.renderRoot??=this.createRenderRoot(),this._$Ep){for(let[s,o]of this._$Ep)this[s]=o;this._$Ep=void 0}let i=this.constructor.elementProperties;if(i.size>0)for(let[s,o]of i){let{wrapped:a}=o,n=this[s];a!==!0||this._$AL.has(s)||n===void 0||this.C(s,void 0,o,n)}}let e=!1,t=this._$AL;try{e=this.shouldUpdate(t),e?(this.willUpdate(t),this._$EO?.forEach(i=>i.hostUpdate?.()),this.update(t)):this._$EM()}catch(i){throw e=!1,this._$EM(),i}e&&this._$AE(t)}willUpdate(e){}_$AE(e){this._$EO?.forEach(t=>t.hostUpdated?.()),this.hasUpdated||(this.hasUpdated=!0,this.firstUpdated(e)),this.updated(e)}_$EM(){this._$AL=new Map,this.isUpdatePending=!1}get updateComplete(){return this.getUpdateComplete()}getUpdateComplete(){return this._$ES}shouldUpdate(e){return!0}update(e){this._$Eq&&=this._$Eq.forEach(t=>this._$ET(t,this[t])),this._$EM()}updated(e){}firstUpdated(e){}};f.elementStyles=[],f.shadowRootOptions={mode:"open"},f[j("elementProperties")]=new Map,f[j("finalized")]=new Map,Fe?.({ReactiveElement:f}),(I.reactiveElementVersions??=[]).push("2.1.2");var se=globalThis,ge=r=>r,W=se.trustedTypes,fe=W?W.createPolicy("lit-html",{createHTML:r=>r}):void 0,ke="$lit$",b=`lit$${Math.random().toFixed(9).slice(2)}$`,Se="?"+b,Ie=`<${Se}>`,w=document,R=()=>w.createComment(""),O=r=>r===null||typeof r!="object"&&typeof r!="function",ie=Array.isArray,We=r=>ie(r)||typeof r?.[Symbol.iterator]=="function",Q=`[ 	
+\f\r]`,M=/<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g,be=/-->/g,ve=/>/g,y=RegExp(`>|${Q}(?:([^\\s"'>=/]+)(${Q}*=${Q}*(?:[^ 	
+\f\r"'\`<>=]|("|')|))|$)`,"g"),ye=/'/g,xe=/"/g,Ae=/^(?:script|style|textarea|title)$/i,ae=r=>(e,...t)=>({_$litType$:r,strings:e,values:t}),l=ae(1),nt=ae(2),ot=ae(3),k=Symbol.for("lit-noChange"),h=Symbol.for("lit-nothing"),we=new WeakMap,x=w.createTreeWalker(w,129);function Ce(r,e){if(!ie(r)||!r.hasOwnProperty("raw"))throw Error("invalid template strings array");return fe!==void 0?fe.createHTML(e):e}var Be=(r,e)=>{let t=r.length-1,i=[],s,o=e===2?"<svg>":e===3?"<math>":"",a=M;for(let n=0;n<t;n++){let c=r[n],u,d,p=-1,m=0;for(;m<c.length&&(a.lastIndex=m,d=a.exec(c),d!==null);)m=a.lastIndex,a===M?d[1]==="!--"?a=be:d[1]!==void 0?a=ve:d[2]!==void 0?(Ae.test(d[2])&&(s=RegExp("</"+d[2],"g")),a=y):d[3]!==void 0&&(a=y):a===y?d[0]===">"?(a=s??M,p=-1):d[1]===void 0?p=-2:(p=a.lastIndex-d[2].length,u=d[1],a=d[3]===void 0?y:d[3]==='"'?xe:ye):a===xe||a===ye?a=y:a===be||a===ve?a=M:(a=y,s=void 0);let $=a===y&&r[n+1].startsWith("/>")?" ":"";o+=a===M?c+Ie:p>=0?(i.push(u),c.slice(0,p)+ke+c.slice(p)+b+$):c+b+(p===-2?n:$)}return[Ce(r,o+(r[t]||"<?>")+(e===2?"</svg>":e===3?"</math>":"")),i]},P=class r{constructor({strings:e,_$litType$:t},i){let s;this.parts=[];let o=0,a=0,n=e.length-1,c=this.parts,[u,d]=Be(e,t);if(this.el=r.createElement(u,i),x.currentNode=this.el.content,t===2||t===3){let p=this.el.content.firstChild;p.replaceWith(...p.childNodes)}for(;(s=x.nextNode())!==null&&c.length<n;){if(s.nodeType===1){if(s.hasAttributes())for(let p of s.getAttributeNames())if(p.endsWith(ke)){let m=d[a++],$=s.getAttribute(p).split(b),U=/([.?@])?(.*)/.exec(m);c.push({type:1,index:o,name:U[2],strings:$,ctor:U[1]==="."?G:U[1]==="?"?Y:U[1]==="@"?ee:C}),s.removeAttribute(p)}else p.startsWith(b)&&(c.push({type:6,index:o}),s.removeAttribute(p));if(Ae.test(s.tagName)){let p=s.textContent.split(b),m=p.length-1;if(m>0){s.textContent=W?W.emptyScript:"";for(let $=0;$<m;$++)s.append(p[$],R()),x.nextNode(),c.push({type:2,index:++o});s.append(p[m],R())}}}else if(s.nodeType===8)if(s.data===Se)c.push({type:2,index:o});else{let p=-1;for(;(p=s.data.indexOf(b,p+1))!==-1;)c.push({type:7,index:o}),p+=b.length-1}o++}}static createElement(e,t){let i=w.createElement("template");return i.innerHTML=e,i}};function A(r,e,t=r,i){if(e===k)return e;let s=i!==void 0?t._$Co?.[i]:t._$Cl,o=O(e)?void 0:e._$litDirective$;return s?.constructor!==o&&(s?._$AO?.(!1),o===void 0?s=void 0:(s=new o(r),s._$AT(r,t,i)),i!==void 0?(t._$Co??=[])[i]=s:t._$Cl=s),s!==void 0&&(e=A(r,s._$AS(r,e.values),s,i)),e}var X=class{constructor(e,t){this._$AV=[],this._$AN=void 0,this._$AD=e,this._$AM=t}get parentNode(){return this._$AM.parentNode}get _$AU(){return this._$AM._$AU}u(e){let{el:{content:t},parts:i}=this._$AD,s=(e?.creationScope??w).importNode(t,!0);x.currentNode=s;let o=x.nextNode(),a=0,n=0,c=i[0];for(;c!==void 0;){if(a===c.index){let u;c.type===2?u=new L(o,o.nextSibling,this,e):c.type===1?u=new c.ctor(o,c.name,c.strings,this,e):c.type===6&&(u=new te(o,this,e)),this._$AV.push(u),c=i[++n]}a!==c?.index&&(o=x.nextNode(),a++)}return x.currentNode=w,s}p(e){let t=0;for(let i of this._$AV)i!==void 0&&(i.strings!==void 0?(i._$AI(e,i,t),t+=i.strings.length-2):i._$AI(e[t])),t++}},L=class r{get _$AU(){return this._$AM?._$AU??this._$Cv}constructor(e,t,i,s){this.type=2,this._$AH=h,this._$AN=void 0,this._$AA=e,this._$AB=t,this._$AM=i,this.options=s,this._$Cv=s?.isConnected??!0}get parentNode(){let e=this._$AA.parentNode,t=this._$AM;return t!==void 0&&e?.nodeType===11&&(e=t.parentNode),e}get startNode(){return this._$AA}get endNode(){return this._$AB}_$AI(e,t=this){e=A(this,e,t),O(e)?e===h||e==null||e===""?(this._$AH!==h&&this._$AR(),this._$AH=h):e!==this._$AH&&e!==k&&this._(e):e._$litType$!==void 0?this.$(e):e.nodeType!==void 0?this.T(e):We(e)?this.k(e):this._(e)}O(e){return this._$AA.parentNode.insertBefore(e,this._$AB)}T(e){this._$AH!==e&&(this._$AR(),this._$AH=this.O(e))}_(e){this._$AH!==h&&O(this._$AH)?this._$AA.nextSibling.data=e:this.T(w.createTextNode(e)),this._$AH=e}$(e){let{values:t,_$litType$:i}=e,s=typeof i=="number"?this._$AC(e):(i.el===void 0&&(i.el=P.createElement(Ce(i.h,i.h[0]),this.options)),i);if(this._$AH?._$AD===s)this._$AH.p(t);else{let o=new X(s,this),a=o.u(this.options);o.p(t),this.T(a),this._$AH=o}}_$AC(e){let t=we.get(e.strings);return t===void 0&&we.set(e.strings,t=new P(e)),t}k(e){ie(this._$AH)||(this._$AH=[],this._$AR());let t=this._$AH,i,s=0;for(let o of e)s===t.length?t.push(i=new r(this.O(R()),this.O(R()),this,this.options)):i=t[s],i._$AI(o),s++;s<t.length&&(this._$AR(i&&i._$AB.nextSibling,s),t.length=s)}_$AR(e=this._$AA.nextSibling,t){for(this._$AP?.(!1,!0,t);e!==this._$AB;){let i=ge(e).nextSibling;ge(e).remove(),e=i}}setConnected(e){this._$AM===void 0&&(this._$Cv=e,this._$AP?.(e))}},C=class{get tagName(){return this.element.tagName}get _$AU(){return this._$AM._$AU}constructor(e,t,i,s,o){this.type=1,this._$AH=h,this._$AN=void 0,this.element=e,this.name=t,this._$AM=s,this.options=o,i.length>2||i[0]!==""||i[1]!==""?(this._$AH=Array(i.length-1).fill(new String),this.strings=i):this._$AH=h}_$AI(e,t=this,i,s){let o=this.strings,a=!1;if(o===void 0)e=A(this,e,t,0),a=!O(e)||e!==this._$AH&&e!==k,a&&(this._$AH=e);else{let n=e,c,u;for(e=o[0],c=0;c<o.length-1;c++)u=A(this,n[i+c],t,c),u===k&&(u=this._$AH[c]),a||=!O(u)||u!==this._$AH[c],u===h?e=h:e!==h&&(e+=(u??"")+o[c+1]),this._$AH[c]=u}a&&!s&&this.j(e)}j(e){e===h?this.element.removeAttribute(this.name):this.element.setAttribute(this.name,e??"")}},G=class extends C{constructor(){super(...arguments),this.type=3}j(e){this.element[this.name]=e===h?void 0:e}},Y=class extends C{constructor(){super(...arguments),this.type=4}j(e){this.element.toggleAttribute(this.name,!!e&&e!==h)}},ee=class extends C{constructor(e,t,i,s,o){super(e,t,i,s,o),this.type=5}_$AI(e,t=this){if((e=A(this,e,t,0)??h)===k)return;let i=this._$AH,s=e===h&&i!==h||e.capture!==i.capture||e.once!==i.once||e.passive!==i.passive,o=e!==h&&(i===h||s);s&&this.element.removeEventListener(this.name,this,i),o&&this.element.addEventListener(this.name,this,e),this._$AH=e}handleEvent(e){typeof this._$AH=="function"?this._$AH.call(this.options?.host??this.element,e):this._$AH.handleEvent(e)}},te=class{constructor(e,t,i){this.element=e,this.type=6,this._$AN=void 0,this._$AM=t,this.options=i}get _$AU(){return this._$AM._$AU}_$AI(e){A(this,e)}};var qe=se.litHtmlPolyfillSupport;qe?.(P,L),(se.litHtmlVersions??=[]).push("3.3.3");var Ee=(r,e,t)=>{let i=t?.renderBefore??e,s=i._$litPart$;if(s===void 0){let o=t?.renderBefore??null;i._$litPart$=s=new L(e.insertBefore(R(),o),o,void 0,t??{})}return s._$AI(r),s};var re=globalThis,v=class extends f{constructor(){super(...arguments),this.renderOptions={host:this},this._$Do=void 0}createRenderRoot(){let e=super.createRenderRoot();return this.renderOptions.renderBefore??=e.firstChild,e}update(e){let t=this.render();this.hasUpdated||(this.renderOptions.isConnected=this.isConnected),super.update(e),this._$Do=Ee(t,this.renderRoot,this.renderOptions)}connectedCallback(){super.connectedCallback(),this._$Do?.setConnected(!0)}disconnectedCallback(){super.disconnectedCallback(),this._$Do?.setConnected(!1)}render(){return k}};v._$litElement$=!0,v.finalized=!0,re.litElementHydrateSupport?.({LitElement:v});var Ze=re.litElementPolyfillSupport;Ze?.({LitElement:v});(re.litElementVersions??=[]).push("4.2.2");var ne=1e3,B=300,Ke=5e3,oe={rx:"Received",tx:"Sent",route_record:"Route record",route_error:"Route error",join:"Join / rejoin",decode_error:"Decode error",unknown:"Unknown"},Ve={"":"All types",messages:"Messages (sent + received)",route:"Routing (records + errors)",join:"Joins / rejoins"},Je={messages:["rx","tx"],route:["route_record","route_error"],join:["join"]},g={ack_lost:{label:"ack lost",text:"Sending failed, but the device answered: it received the message and only its acknowledgement was lost."},ack_lost_likely:{label:"ack lost?",text:'Sending failed, but the device sent something on the same cluster meanwhile, so it probably received it. Turn on "Record outgoing message contents" for exact matching.'},delivery_failed:{label:"failed",text:"Sending failed and nothing came back from the device."},no_reply:{label:"no reply",text:"Delivered, but the expected reply didn't arrive within 20 seconds. Requests many devices don't support (routing and binding tables) are only flagged if the device has answered one before."},retry:{label:"retry",text:"The same message was sent again (same destination, transaction number and contents)."},duplicate:{label:"duplicate",text:"The same message was received again (same source, transaction number and contents)."},burst:{label:"burst",text:"The device sent 60 or more messages of its own within a minute (normal devices send at most about 25). Usually a firmware fault or a device that keeps restarting."}},le=r=>(r.issues||"").split(",").filter(Boolean),_=r=>r==null?"":"0x"+r.toString(16).padStart(4,"0");function Te(r){let e=new Date(r*1e3),t=(i,s=2)=>String(i).padStart(s,"0");return`${t(e.getHours())}:${t(e.getMinutes())}:${t(e.getSeconds())}.${t(e.getMilliseconds(),3)}`}function E(r){return new Date(r*1e3).toLocaleString()}function De(r){let e=Math.floor(r/60);if(e<1)return"under a minute";if(e<60)return`${e} min`;let t=Math.floor(e/60);return t<24?`${t} h ${String(e%60).padStart(2,"0")} min`:`${Math.floor(t/24)} d ${t%24} h`}function S(r){let e=new Date(r*1e3),t=e.toDateString()===new Date().toDateString(),i=e.toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});return t?i:`${e.toLocaleDateString([],{day:"numeric",month:"short"})} ${i}`}function de(r){return r==null?"":r<90?`${Math.round(r)} s`:r<5400?`${Math.round(r/60)} min`:`${(r/3600).toFixed(1)} h`}function Ne(r){return r?`${de(Math.max(0,Date.now()/1e3-r))} ago`:"\u2014"}var je=r=>r==null?"":r>=1e4?`${(r/1e3).toFixed(1)} s`:`${Math.round(r)} ms`;function Qe(r){return r===60?"minute":r===3600?"hour":r<3600?`${r/60} minutes`:`${r/3600} hours`}var T=(r,e=0)=>r==null?"":`${(r*100).toFixed(e)}%`,D=r=>r==null?"":r>=100?Math.round(r).toString():String(r),Xe={900:"Last 15 min",3600:"Last hour",21600:"Last 6 hours",86400:"Last 24 hours","":"All stored"},Ge=3,Ye={light:{received:"#257de0",sent:"#f47230",failed:"#dc3c3d"},dark:{received:"#338ced",sent:"#e76624",failed:"#dc3c3d"}},q={silent:{label:"silent",order:0,text:"Quiet for much longer than usual"},not_heard:{label:"not heard",order:1,text:"Nothing received from it since capturing started"},learning:{label:"learning",order:2,text:"Not heard often enough yet to know its usual interval"},ok:{label:"ok",order:3,text:"Heard within its usual interval"},not_capturing:{label:"\u2014",order:4,text:"Capture is off"}},H=Object.freeze({ieee:"",direction:"",kind:"",failed_only:!1,undecoded:!1,issue:"",hide_loopback:!0,text:""});function Me(r){return(r/1024/1024).toFixed(1)}function et(r,e){if(e.ieee&&r.src_ieee!==e.ieee&&r.dst_ieee!==e.ieee||e.direction&&r.direction!==e.direction||e.kinds&&e.kinds.length&&!e.kinds.includes(r.kind)||e.failed_only&&r.status!=="failed")return!1;if(e.issue){let i=le(r);if(e.issue==="any"?!i.length:!i.includes(e.issue))return!1}if(e.undecoded&&r.decode_status!=="partial"&&r.decode_status!=="raw"||e.cluster!=null&&r.cluster!==e.cluster||e.hide_loopback!==!1&&r.ezsp_type&&r.ezsp_type.includes("LOOPBACK"))return!1;let t=(e.text||"").trim().toLowerCase();return!(t&&![r.cluster_name,r.command_name,r.payload_hex,r.src_ieee,r.dst_ieee,r.status_name,r.summary].filter(Boolean).join(" ").toLowerCase().includes(t))}function tt(r){let e=10**Math.floor(Math.log10(r));for(let t of[1,2,4,6,8,10])if(r<=t*e)return Math.max(2,t*e);return r}var ce=class extends v{static properties={hass:{attribute:!1},narrow:{type:Boolean},panel:{attribute:!1},_rows:{state:!0},_devices:{state:!0},_status:{state:!0},_filters:{state:!0},_paused:{state:!0},_pending:{state:!0},_selected:{state:!0},_error:{state:!0},_loading:{state:!0},_hasOlder:{state:!0},_tab:{state:!0},_problems:{state:!0},_stats:{state:!0},_statsWindow:{state:!0},_statsDevice:{state:!0},_sorts:{state:!0},_hover:{state:!0},_health:{state:!0},_allCounters:{state:!0}};constructor(){super(),this._rows=[],this._devices={},this._status=null,this._filters={...H},this._paused=!1,this._pending=[],this._selected=null,this._error="",this._loading=!1,this._hasOlder=!1,this._tab="messages",this._problems=null,this._stats=null,this._statsWindow="3600",this._statsDevice="",this._sorts={stats:{key:"messages",dir:-1}},this._hover=null,this._health=null,this._allCounters=!1,this._ticks=0,this._started=!1,this._unsub=null,this._timer=null,this._textDebounce=null}updated(e){e.has("hass")&&this.hass&&!this._started&&(this._started=!0,this._start())}connectedCallback(){super.connectedCallback(),this._started&&this._start()}disconnectedCallback(){super.disconnectedCallback(),this._stop()}async _start(){this._stop();try{await Promise.all([this._loadDevices(),this._loadStatus(),this._loadHealth()]),await this._reload(),this._unsub=await this.hass.connection.subscribeMessage(e=>this._onRows(e.rows,e.updates),{type:"zha_viewer/subscribe"}),this._timer=setInterval(()=>{this._ticks+=1,this._loadStatus(),this._tab==="problems"&&this._loadProblems(),this._tab==="statistics"&&this._ticks%Ge===0&&this._loadStats(),(this._tab==="health"||this._ticks%12===0)&&this._loadHealth()},Ke),this._error=""}catch(e){this._error=e?.message||String(e)}}_stop(){this._unsub&&(this._unsub(),this._unsub=null),this._timer&&(clearInterval(this._timer),this._timer=null)}_apiFilters(){let e=this._filters;return{ieee:e.ieee||null,direction:e.direction||null,kinds:Je[e.kind]||null,failed_only:e.failed_only,undecoded:e.undecoded,issue:e.issue||null,hide_loopback:e.hide_loopback,text:e.text||null}}async _loadDevices(){this._devices=await this.hass.callWS({type:"zha_viewer/devices"})}async _loadProblems(){try{this._problems=await this.hass.callWS({type:"zha_viewer/problems",filters:{hide_loopback:this._filters.hide_loopback}})}catch(e){this._error=e?.message||String(e)}}async _loadStats(){try{let e=this._statsWindow?Date.now()/1e3-Number(this._statsWindow):null;this._stats=await this.hass.callWS({type:"zha_viewer/statistics",since:e,ieee:this._statsDevice||null})}catch(e){this._error=e?.message||String(e)}}async _loadHealth(){try{this._health=await this.hass.callWS({type:"zha_viewer/health"})}catch(e){this._error=e?.message||String(e)}}async _loadStatus(){try{this._status=await this.hass.callWS({type:"zha_viewer/status"})}catch(e){this._error=e?.message||String(e)}}async _reload(){this._loading=!0;try{let e=await this.hass.callWS({type:"zha_viewer/messages",filters:this._apiFilters(),limit:B});this._rows=e,this._pending=[],this._hasOlder=e.length===B}finally{this._loading=!1}}async _loadOlder(){if(this._rows.length){this._loading=!0;try{let e=await this.hass.callWS({type:"zha_viewer/messages",filters:this._apiFilters(),before_id:this._rows[this._rows.length-1].id,limit:B});this._rows=[...this._rows,...e],this._hasOlder=e.length===B}finally{this._loading=!1}}}_onRows(e,t){if(t?.length&&this._applyUpdates(t),!e?.length)return;let i=this._apiFilters(),s=e.filter(a=>et(a,i)).reverse();if(!s.length)return;if(s.some(a=>a.src_ieee&&!this._devices[a.src_ieee]||a.dst_ieee&&!this._devices[a.dst_ieee])&&this._loadDevices(),this._paused){this._pending=[...s,...this._pending].slice(0,ne);return}this._rows=[...s,...this._rows].slice(0,ne)}_applyUpdates(e){let t=new Map(e.map(s=>[s.id,s])),i=s=>s.some(o=>t.has(o.id))?s.map(o=>t.get(o.id)||o):s;this._rows=i(this._rows),this._pending=i(this._pending),this._selected&&t.has(this._selected.id)&&(this._selected=t.get(this._selected.id))}async _select(e){let t=this._rows.find(i=>i.id===e)||this._pending.find(i=>i.id===e);t||(t=(await this.hass.callWS({type:"zha_viewer/get",ids:[e]}))[0]),t?this._selected=t:this._error=`Message #${e} is no longer stored.`}_setTab(e){this._tab=e,e==="problems"&&this._loadProblems(),e==="statistics"&&this._loadStats(),e==="health"&&(this._loadHealth(),this._loadDevices())}_setStatsWindow(e){this._statsWindow=e,this._loadStats()}_setStatsDevice(e){this._statsDevice=this._statsDevice===e?"":e,this._hover=null,this._loadStats()}_showDeviceMessages(e){this._filters={...H,ieee:e},this._tab="messages",this._reload()}_showDeviceProblems(e){this._filters={...this._filters,ieee:e,issue:"any"},this._tab="messages",this._reload()}_setFilter(e,t){this._filters={...this._filters,[e]:t},e==="text"?(clearTimeout(this._textDebounce),this._textDebounce=setTimeout(()=>this._reload(),300)):this._reload()}_clearFilters(){clearTimeout(this._textDebounce),this._filters={...H},this._reload()}_filtersChanged(){return Object.keys(H).some(e=>this._filters[e]!==H[e])}_togglePause(){this._paused=!this._paused,!this._paused&&this._pending.length&&(this._rows=[...this._pending,...this._rows].slice(0,ne),this._pending=[])}async _toggleCapture(e){await this.hass.callWS({type:"zha_viewer/set_capture",enabled:e.target.checked}),await this._loadStatus()}async _clear(){confirm("Delete all captured messages from memory?")&&(await this.hass.callWS({type:"zha_viewer/clear"}),this._rows=[],this._pending=[],this._selected=null,await this._loadStatus())}async _export(){let e=`/api/zha_viewer/export?filters=${encodeURIComponent(JSON.stringify(this._apiFilters()))}`,t=await this.hass.fetchWithAuth(e);if(!t.ok){this._error=`Export failed: HTTP ${t.status}`;return}let i=await t.blob(),s=/filename="([^"]+)"/.exec(t.headers.get("Content-Disposition")||"")?.[1]||"zha_viewer.jsonl",o=document.createElement("a");o.href=URL.createObjectURL(i),o.download=s,o.click(),setTimeout(()=>URL.revokeObjectURL(o.href),1e4)}_deviceName(e,t){let i=e&&this._devices[e];return i?i.role==="Coordinator"?"Coordinator":i.name:e||(t==null?"\u2014":t>=65528?`Broadcast ${_(t)}`:`NWK ${_(t)}`)}_target(e){return e.dst_mode==="multicast"?`Group ${_(e.group_id)}`:e.dst_mode==="broadcast"&&!e.dst_ieee?e.dst_nwk!=null?`Broadcast ${_(e.dst_nwk)}`:"Broadcast":this._deviceName(e.dst_ieee,e.dst_nwk)}_cluster(e){return e.kind!=="rx"&&e.kind!=="tx"?"":e.cluster_name?`${e.cluster_name}`:_(e.cluster)}_command(e){switch(e.kind){case"rx":case"tx":return e.command_name?e.command_name.replace(/_/g," "):e.command_id!=null?`cmd 0x${e.command_id.toString(16).padStart(2,"0")}`:e.kind==="tx"?"(contents not recorded)":"";case"route_record":return`via ${(e.relays||[]).map(t=>this._nameForNwk(t)).join(" \u2192 ")||"direct"}`;case"join":return(e.status_name||"").replace(/_/g," ").toLowerCase();default:return oe[e.kind]||e.kind}}_nameForNwk(e){let t=Object.entries(this._devices).find(([,i])=>i.nwk===e);return t?this._deviceName(t[0],e):`NWK ${_(e)}`}_sortRows(e,t,i){let s=this._sorts[e],o=s&&i[s.key];if(!o)return t;let a=n=>n==null||n===""||typeof n=="number"&&Number.isNaN(n);return t.map((n,c)=>[o(n),c,n]).sort(([n,c],[u,d])=>a(n)||a(u)?a(n)-a(u)||c-d:(typeof n=="string"?n.localeCompare(u,void 0,{numeric:!0}):n-u)*s.dir||c-d).map(([,,n])=>n)}_setSort(e,t,i){let s=this._sorts[e],o=s?.key===t?-s.dir:i?1:-1;this._sorts={...this._sorts,[e]:{key:t,dir:o}}}_th(e,t,i,{num:s=!1,text:o=!1,title:a=""}={}){let n=this._sorts[e],c=n?.key===t;return l`<th
+      class="sortable ${s?"num":""} ${c?"sorted":""}"
+      title=${a||h}
+      aria-sort=${c?n.dir>0?"ascending":"descending":"none"}
+      @click=${()=>this._setSort(e,t,o)}
+    >${i}<span class="arrow">${c?n.dir>0?"\u25B2":"\u25BC":""}</span></th>`}_sortedDevices(){return Object.entries(this._devices).filter(([,e])=>e.role!=="Coordinator").sort((e,t)=>e[1].name.localeCompare(t[1].name))}render(){let e=this._status;return l`
       <div class="toolbar">
         <ha-menu-button .hass=${this.hass} .narrow=${this.narrow}></ha-menu-button>
         <div class="title">Zigbee Traffic</div>
       </div>
-      <div class="content">
-        ${this._error?o`<div class="error">${this._error}</div>`:c}
+      <div class="content ${this._tab==="messages"?"fixed":""}">
+        ${this._error?l`<div class="error">${this._error}</div>`:h}
         ${this._renderStatus(e)} ${this._renderTabs(e)}
-        ${this._tab==="problems"?this._renderProblems():this._tab==="statistics"?this._renderStatistics():this._tab==="health"?this._renderHealth():o`${this._renderFilters()}
+        ${this._tab==="problems"?this._renderProblems():this._tab==="statistics"?this._renderStatistics():this._tab==="health"?this._renderHealth():l`${this._renderFilters()}
               <div class="main ${this._selected?"with-details":""}">
-                ${this._renderTable()} ${this._selected?this._renderDetails(this._selected):c}
+                ${this._renderTable()} ${this._selected?this._renderDetails(this._selected):h}
               </div>`}
       </div>
-    `}_renderStatus(e){if(!e)return o`<div class="card status">Loading…</div>`;let t=e.status==="capturing";return o`
+    `}_renderStatus(e){if(!e)return l`<div class="card status">Loading…</div>`;let t=e.status==="capturing";return l`
       <div class="card status">
         <label class="capture">
           <input type="checkbox" .checked=${e.enabled} @change=${this._toggleCapture} />
@@ -22,16 +27,16 @@ var z=globalThis,F=z.ShadowRoot&&(z.ShadyCSS===void 0||z.ShadyCSS.nativeShadow)&
         <span class="chip ${t?"ok":e.status==="off"?"":"warn"}" title=${e.status_detail||""}
           >${e.status.replace(/_/g," ")}</span
         >
-        ${t&&e.capture_started?this._renderSince(e):c}
-        ${e.status_detail?o`<span class="muted small">${e.status_detail}</span>`:c}
+        ${t&&e.capture_started?this._renderSince(e):h}
+        ${e.status_detail?l`<span class="muted small">${e.status_detail}</span>`:h}
         <span class="stat"><b>${e.messages}</b> stored</span>
         <span class="stat ${e.failed?"bad":""}"><b>${e.failed}</b> failed</span>
-        <span class="stat"><b>${je(e.used_bytes)}</b> / ${je(e.max_bytes)} MB</span>
-        ${e.undecoded?o`<span class="stat muted clickable" title="Show them" @click=${()=>this._setFilter("undecoded",!0)}
+        <span class="stat"><b>${Me(e.used_bytes)}</b> / ${Me(e.max_bytes)} MB</span>
+        ${e.undecoded?l`<span class="stat muted clickable" title="Show them" @click=${()=>this._setFilter("undecoded",!0)}
               ><b>${e.undecoded}</b> not fully decoded</span
-            >`:c}
-        ${e.queue_dropped?o`<span class="stat bad"><b>${e.queue_dropped}</b> dropped</span>`:c}
-        ${e.evicted?o`<span class="stat muted">${e.evicted} oldest removed</span>`:c}
+            >`:h}
+        ${e.queue_dropped?l`<span class="stat bad"><b>${e.queue_dropped}</b> dropped</span>`:h}
+        ${e.evicted?l`<span class="stat muted">${e.evicted} oldest removed</span>`:h}
         <span class="stat muted">EZSP v${e.ezsp_version??"?"}${e.outgoing_payloads_active?" \xB7 outgoing contents on":""}</span>
         <span class="spacer"></span>
         <button @click=${this._togglePause}>
@@ -40,28 +45,28 @@ var z=globalThis,F=z.ShadowRoot&&(z.ShadyCSS===void 0||z.ShadyCSS.nativeShadow)&
         <button @click=${this._export} title="Download the messages that match the filters">Export</button>
         <button class="danger" @click=${this._clear}>Clear</button>
       </div>
-    `}_renderSince(e){let t=e.capture_started,s=`Capturing since ${E(t)}`;e.first_ts&&e.last_ts&&(s+=`
-Stored messages: ${E(e.first_ts)} \u2013 ${E(e.last_ts)}`);let i=e.first_ts&&e.first_ts-t>60;return o`<span class="stat" title=${s}
-      >since <b>${S(t)}</b> · ${De(Date.now()/1e3-t)}${i?o` <span class="muted">(stored from ${S(e.first_ts)})</span>`:c}</span
-    >`}_renderTabs(e){let t=e?.issues?Object.values(e.issues).reduce((s,i)=>s+i,0):0;return o`
+    `}_renderSince(e){let t=e.capture_started,i=`Capturing since ${E(t)}`;e.first_ts&&e.last_ts&&(i+=`
+Stored messages: ${E(e.first_ts)} \u2013 ${E(e.last_ts)}`);let s=e.first_ts&&e.first_ts-t>60;return l`<span class="stat" title=${i}
+      >since <b>${S(t)}</b> · ${De(Date.now()/1e3-t)}${s?l` <span class="muted">(stored from ${S(e.first_ts)})</span>`:h}</span
+    >`}_renderTabs(e){let t=e?.issues?Object.values(e.issues).reduce((i,s)=>i+s,0):0;return l`
       <div class="tabs">
         <button class="tab ${this._tab==="messages"?"active":""}" @click=${()=>this._setTab("messages")}>
           Messages
         </button>
         <button class="tab ${this._tab==="problems"?"active":""}" @click=${()=>this._setTab("problems")}>
-          Problems${t?o` <span class="count">${t}</span>`:c}
+          Problems${t?l` <span class="count">${t}</span>`:h}
         </button>
         <button class="tab ${this._tab==="statistics"?"active":""}" @click=${()=>this._setTab("statistics")}>
           Statistics
         </button>
         <button class="tab ${this._tab==="health"?"active":""}" @click=${()=>this._setTab("health")}>
-          Health${this._health?.silent?.length?o` <span class="count bad-count" title="Silent devices">${this._health.silent.length}</span>`:c}
+          Health${this._health?.silent?.length?l` <span class="count bad-count" title="Silent devices">${this._health.silent.length}</span>`:h}
         </button>
       </div>
-    `}_renderProblems(){let e=this._problems;if(!e)return o`<div class="card">Loading…</div>`;let t=this._status?.issues||{},s=e.filter(i=>this._devices[i.ieee]?.role!=="Coordinator").map(i=>({...i,problems:Object.keys(g).reduce((a,l)=>a+(i[l]||0),0),rate:i.sent?i.failed/i.sent:0})).sort((i,a)=>a.problems-i.problems||a.rate-i.rate||a.sent+a.received-(i.sent+i.received));return o`
+    `}_renderProblems(){let e=this._problems;if(!e)return l`<div class="card">Loading…</div>`;let t=this._status?.issues||{},i=e.filter(a=>this._devices[a.ieee]?.role!=="Coordinator").map(a=>({...a,problems:Object.keys(g).reduce((n,c)=>n+(a[c]||0),0),rate:a.sent?a.failed/a.sent:0})).sort((a,n)=>n.problems-a.problems||n.rate-a.rate||n.sent+n.received-(a.sent+a.received)),s=Object.keys(g).filter(a=>a!=="delivery_failed"),o=this._sortRows("problems",i,{device:a=>this._deviceName(a.ieee),sent:a=>a.sent||0,received:a=>a.received||0,failed:a=>a.failed||0,rate:a=>a.sent?a.rate:null,...Object.fromEntries(s.map(a=>[a,n=>n[a]||0])),reply:a=>a.avg_latency_ms,heard:a=>a.last_heard});return l`
       <div class="card problems-intro">
-        ${Object.entries(g).map(([i,a])=>o`<span class="issue-sum" title=${a.text}
-            ><span class="badge issue-${i}">${a.label}</span> <b>${t[i]||0}</b></span
+        ${Object.entries(g).map(([a,n])=>l`<span class="issue-sum" title=${n.text}
+            ><span class="badge issue-${a}">${n.label}</span> <b>${t[a]||0}</b></span
           >`)}
         <div class="muted small">
           Exact request/reply matching needs "Record outgoing message contents" (integration options); without it,
@@ -73,35 +78,35 @@ Stored messages: ${E(e.first_ts)} \u2013 ${E(e.last_ts)}`);let i=e.first_ts&&e.f
         <table>
           <thead>
             <tr>
-              <th>Device</th>
-              <th class="num">Sent</th>
-              <th class="num">Received</th>
-              <th class="num">Failed</th>
-              <th class="num">Fail rate</th>
-              ${Object.entries(g).filter(([i])=>i!=="delivery_failed").map(([i,a])=>o`<th class="num" title=${a.text}>${a.label}</th>`)}
-              <th class="num" title="Average time from send confirmation to reply">Reply</th>
-              <th>Last heard</th>
+              ${this._th("problems","device","Device",{text:!0})}
+              ${this._th("problems","sent","Sent",{num:!0})}
+              ${this._th("problems","received","Received",{num:!0})}
+              ${this._th("problems","failed","Failed",{num:!0})}
+              ${this._th("problems","rate","Fail rate",{num:!0})}
+              ${s.map(a=>this._th("problems",a,g[a].label,{num:!0,title:g[a].text}))}
+              ${this._th("problems","reply","Reply",{num:!0,title:"Average time from send confirmation to reply"})}
+              ${this._th("problems","heard","Last heard")}
             </tr>
           </thead>
           <tbody>
-            ${s.map(i=>o`<tr class=${i.problems?"has-problems":""} @click=${()=>this._showDeviceProblems(i.ieee)}>
-                <td>${this._deviceName(i.ieee)}</td>
-                <td class="num">${i.sent||""}</td>
-                <td class="num">${i.received||""}</td>
-                <td class="num ${i.failed?"bad":""}">${i.failed||""}</td>
-                <td class="num ${i.rate>=.1?"bad":""}">${i.rate?T(i.rate):""}</td>
-                ${Object.keys(g).filter(a=>a!=="delivery_failed").map(a=>o`<td class="num">${i[a]||""}</td>`)}
-                <td class="num">${i.avg_latency_ms!=null?`${i.avg_latency_ms} ms`:""}</td>
-                <td>${Me(i.last_heard)}</td>
+            ${o.map(a=>l`<tr class=${a.problems?"has-problems":""} @click=${()=>this._showDeviceProblems(a.ieee)}>
+                <td>${this._deviceName(a.ieee)}</td>
+                <td class="num">${a.sent||""}</td>
+                <td class="num">${a.received||""}</td>
+                <td class="num ${a.failed?"bad":""}">${a.failed||""}</td>
+                <td class="num ${a.rate>=.1?"bad":""}">${a.rate?T(a.rate):""}</td>
+                ${Object.keys(g).filter(n=>n!=="delivery_failed").map(n=>l`<td class="num">${a[n]||""}</td>`)}
+                <td class="num">${a.avg_latency_ms!=null?`${a.avg_latency_ms} ms`:""}</td>
+                <td>${Ne(a.last_heard)}</td>
               </tr>`)}
           </tbody>
         </table>
-        ${s.length?c:o`<div class="empty">No messages yet.</div>`}
+        ${i.length?h:l`<div class="empty">No messages yet.</div>`}
       </div>
-    `}_coordinatorIeee(){return Object.keys(this._devices).find(e=>this._devices[e].role==="Coordinator")}_link(e){let t=this._devices[e];if(!t)return{text:"",title:""};let s=Object.values(this._devices).some(i=>i.coordinator_lqi!=null||i.parent);return t.parent?t.parent===this._coordinatorIeee()?{text:"direct",title:`Child of the coordinator (link LQI ${t.parent_lqi??"?"})`}:{text:`via ${this._deviceName(t.parent)}`,title:`Its parent is ${this._deviceName(t.parent)} (link LQI ${t.parent_lqi??"?"}). The coordinator measures the signal of the last router on the way, not of this device.`}:t.coordinator_lqi!=null?{text:"neighbor",title:`In the coordinator's neighbor table (link LQI ${t.coordinator_lqi})`}:s?t.role==="Router"?{text:"via routers",title:"Not a neighbor of the coordinator: its messages are relayed by other routers."}:{text:"",title:"Parent not known from the last network scan"}:{text:"",title:"ZHA hasn't scanned the network yet"}}_renderStatistics(){let e=this._stats;if(!e)return o`<div class="card">Loading…</div>`;let t=e.network,s=this._statsDevice,i=e.hours;return o`<div class="page">
+    `}_coordinatorIeee(){return Object.keys(this._devices).find(e=>this._devices[e].role==="Coordinator")}_link(e){let t=this._devices[e];if(!t)return{text:"",title:""};let i=Object.values(this._devices).some(s=>s.coordinator_lqi!=null||s.parent);return t.parent?t.parent===this._coordinatorIeee()?{text:"direct",title:`Child of the coordinator (link LQI ${t.parent_lqi??"?"})`}:{text:`via ${this._deviceName(t.parent)}`,title:`Its parent is ${this._deviceName(t.parent)} (link LQI ${t.parent_lqi??"?"}). The coordinator measures the signal of the last router on the way, not of this device.`}:t.coordinator_lqi!=null?{text:"neighbor",title:`In the coordinator's neighbor table (link LQI ${t.coordinator_lqi})`}:i?t.role==="Router"?{text:"via routers",title:"Not a neighbor of the coordinator: its messages are relayed by other routers."}:{text:"",title:"Parent not known from the last network scan"}:{text:"",title:"ZHA hasn't scanned the network yet"}}_renderStatistics(){let e=this._stats;if(!e)return l`<div class="card">Loading…</div>`;let t=e.network,i=this._statsDevice,s=e.hours;return l`<div class="page">
       <div class="card filters">
-        <select @change=${a=>this._setStatsWindow(a.target.value)}>
-          ${Object.entries(Xe).map(([a,l])=>o`<option value=${a} ?selected=${this._statsWindow===a}>${l}</option>`)}
+        <select @change=${o=>this._setStatsWindow(o.target.value)}>
+          ${Object.entries(Xe).map(([o,a])=>l`<option value=${o} ?selected=${this._statsWindow===o}>${a}</option>`)}
         </select>
         <span class="muted small"
           >${S(e.start)} – ${S(e.now)} (${De(e.now-e.start)})${this._statsWindow&&e.now-e.start<Number(this._statsWindow)-60?" \xB7 only this much is stored":""}</span
@@ -117,124 +122,118 @@ Stored messages: ${E(e.first_ts)} \u2013 ${E(e.last_ts)}`);let i=e.first_ts&&e.f
       </div>
       <div class="card chart-card">
         <div class="chart-head">
-          <b>${s?this._deviceName(s):"All devices"}</b>
+          <b>${i?this._deviceName(i):"All devices"}</b>
           <span class="muted small">messages per ${Qe(e.bucket_seconds)}</span>
-          ${s?o`<button class="small-btn" @click=${()=>this._setStatsDevice(s)}>All devices</button>
-                <button class="small-btn" @click=${()=>this._showDeviceMessages(s)}>Show messages</button>`:c}
+          ${i?l`<button class="small-btn" @click=${()=>this._setStatsDevice(i)}>All devices</button>
+                <button class="small-btn" @click=${()=>this._showDeviceMessages(i)}>Show messages</button>`:h}
           <span class="spacer"></span>
           ${this._legend()}
         </div>
         ${this._renderChart(e.timeline,e.bucket_seconds)}
       </div>
-      ${s&&e.device_types?this._renderTypes(e,i):c} ${this._renderStatsTable(e)}
-    </div>`}_tile(e,t,s,i=!1){return o`<div class="card tile" title=${s}>
-      <div class="tile-value ${i?"bad":""}">${e}</div>
+      ${i&&e.device_types?this._renderTypes(e,s):h} ${this._renderStatsTable(e)}
+    </div>`}_tile(e,t,i,s=!1){return l`<div class="card tile" title=${i}>
+      <div class="tile-value ${s?"bad":""}">${e}</div>
       <div class="muted small">${t}</div>
-    </div>`}_colors(){return Ye[this.hass?.themes?.darkMode?"dark":"light"]}_legend(){let e=this._colors();return o`<span class="legend">
+    </div>`}_colors(){return Ye[this.hass?.themes?.darkMode?"dark":"light"]}_legend(){let e=this._colors();return l`<span class="legend">
       <span><i class="swatch" style="background:${e.received}"></i>Received</span>
       <span><i class="swatch" style="background:${e.sent}"></i>Sent</span>
       <span><i class="dot" style="background:${e.failed}"></i>Failed sends</span>
-    </span>`}_renderChart(e,t){if(!e?.length)return o`<div class="empty">No messages in this window.</div>`;let s=this._colors(),i=Math.max(1,...e.map(n=>n.received+n.sent)),a=tt(i),l=this._hover!=null?e[this._hover]:null,d=Math.max(1,Math.ceil(e.length/6));return o`
+    </span>`}_renderChart(e,t){if(!e?.length)return l`<div class="empty">No messages in this window.</div>`;let i=this._colors(),s=Math.max(1,...e.map(c=>c.received+c.sent)),o=tt(s),a=this._hover!=null?e[this._hover]:null,n=Math.max(1,Math.ceil(e.length/6));return l`
       <div class="chart" @mouseleave=${()=>this._hover=null}>
         <div class="y-axis">
-          <span>${a}</span><span>${a/2}</span><span>0</span>
+          <span>${o}</span><span>${o/2}</span><span>0</span>
         </div>
         <div class="plot">
           <div class="grid"><i></i><i></i><i></i></div>
           <div class="cols">
-            ${e.map((n,h)=>o`<div
-                class="col ${this._hover===h?"hover":""}"
-                @mouseenter=${()=>this._hover=h}
+            ${e.map((c,u)=>l`<div
+                class="col ${this._hover===u?"hover":""}"
+                @mouseenter=${()=>this._hover=u}
               >
                 <div class="stack">
-                  ${n.sent?o`<div class="seg ${n.received?"":"end"}" style="height:${n.sent/a*100}%;background:${s.sent}"></div>`:c}
-                  ${n.received?o`<div class="seg end" style="height:${n.received/a*100}%;background:${s.received}"></div>`:c}
+                  ${c.sent?l`<div class="seg ${c.received?"":"end"}" style="height:${c.sent/o*100}%;background:${i.sent}"></div>`:h}
+                  ${c.received?l`<div class="seg end" style="height:${c.received/o*100}%;background:${i.received}"></div>`:h}
                 </div>
-                <div class="fail-row">${n.failed?o`<i class="dot" style="background:${s.failed}"></i>`:c}</div>
+                <div class="fail-row">${c.failed?l`<i class="dot" style="background:${i.failed}"></i>`:h}</div>
               </div>`)}
           </div>
           <div class="x-axis">
-            ${e.map((n,h)=>o`<span>${h%d===0?S(n.t):""}</span>`)}
+            ${e.map((c,u)=>l`<span>${u%n===0?S(c.t):""}</span>`)}
           </div>
-          ${l?o`<div
+          ${a?l`<div
                 class="tooltip"
                 style="left:${(this._hover+.5)/e.length*100}%;"
                 data-side=${this._hover>e.length/2?"left":"right"}
               >
-                <b>${S(l.t)} – ${S(l.t+t)}</b>
-                <div><i class="swatch" style="background:${s.received}"></i>Received <b>${l.received}</b></div>
-                <div><i class="swatch" style="background:${s.sent}"></i>Sent <b>${l.sent}</b></div>
-                <div><i class="dot" style="background:${s.failed}"></i>Failed sends <b>${l.failed}</b></div>
-              </div>`:c}
+                <b>${S(a.t)} – ${S(a.t+t)}</b>
+                <div><i class="swatch" style="background:${i.received}"></i>Received <b>${a.received}</b></div>
+                <div><i class="swatch" style="background:${i.sent}"></i>Sent <b>${a.sent}</b></div>
+                <div><i class="dot" style="background:${i.failed}"></i>Failed sends <b>${a.failed}</b></div>
+              </div>`:h}
         </div>
       </div>
-    `}_renderTypes(e,t){let s=e.device,i=a=>t>=1/60?` \xB7 ${D(Math.round(a/t*10)/10)}/h`:"";return o`
+    `}_renderTypes(e,t){let i=e.device,s=o=>t>=1/60?` \xB7 ${D(Math.round(o/t*10)/10)}/h`:"";return l`
       <div class="card">
         <div class="section-label">
           Message types · ${this._deviceName(this._statsDevice)}
-          ${s?o`<span class="muted small">${s.messages} messages${s.per_hour!=null?`, ${D(s.per_hour)} per hour`:""}</span>`:c}
+          ${i?l`<span class="muted small">${i.messages} messages${i.per_hour!=null?`, ${D(i.per_hour)} per hour`:""}</span>`:h}
         </div>
         <table class="kv types">
-          ${e.device_types.map(a=>o`<tr>
-              <th class="dir">${a.direction==="in"?"\u2190":"\u2192"}</th>
-              <td>${a.cluster}</td>
-              <td>${a.command.replace(/_/g," ")}</td>
-              <td class="num"><b>${a.count}</b><span class="muted small">${i(a.count)}</span></td>
+          ${e.device_types.map(o=>l`<tr>
+              <th class="dir">${o.direction==="in"?"\u2190":"\u2192"}</th>
+              <td>${o.cluster}</td>
+              <td>${o.command.replace(/_/g," ")}</td>
+              <td class="num"><b>${o.count}</b><span class="muted small">${s(o.count)}</span></td>
             </tr>`)}
         </table>
       </div>
-    `}_renderStatsTable(e){let t=[["device","Device","",a=>this._deviceName(a.ieee)],["messages","Msgs / h","Messages sent and received per hour",a=>a.per_hour??a.messages],["share","Share","Share of all messages in this window",a=>a.share],["own_per_hour","Own / h","Messages the device sent on its own (reports, commands), not replies",a=>a.own_per_hour??a.own],["reads_per_hour","ZHA reads / h","Attribute reads ZHA sent to the device that it answered (polling)",a=>a.reads_per_hour??a.reads],["fail_rate","Failed","Share of messages sent to the device that failed",a=>a.fail_rate??-1],["latency_avg","Reply","Average time from send confirmation to the device's reply",a=>a.latency_avg??-1],["rssi_avg","RSSI","Signal of received messages as measured by the coordinator (average, weakest). It's the last hop: for a device whose messages are relayed by a router, it's that router's signal.",a=>a.rssi_avg??-999],["link","Link","How the device reached the coordinator at ZHA's last network scan",a=>this._link(a.ieee).text],["joins","Rejoins","Joins and rejoins in this window",a=>a.joins],["types","Main messages","",a=>""]],s=t.find(a=>a[0]===this._statsSort)||t[1],i=e.devices.filter(a=>this._devices[a.ieee]?.role!=="Coordinator").slice().sort((a,l)=>{let d=s[3](a),n=s[3](l);return typeof d=="string"?d.localeCompare(n):n-d});return o`
+    `}_renderStatsTable(e){let t=[["device","Device","",s=>this._deviceName(s.ieee)],["messages","Msgs / h","Messages sent and received per hour",s=>s.per_hour??s.messages],["share","Share","Share of all messages in this window",s=>s.share],["own_per_hour","Own / h","Messages the device sent on its own (reports, commands), not replies",s=>s.own_per_hour??s.own],["reads_per_hour","ZHA reads / h","Attribute reads ZHA sent to the device that it answered (polling)",s=>s.reads_per_hour??s.reads],["fail_rate","Failed","Share of messages sent to the device that failed",s=>s.fail_rate],["latency_avg","Reply","Average time from send confirmation to the device's reply",s=>s.latency_avg],["rssi_avg","RSSI","Signal of received messages as measured by the coordinator (average, weakest). It's the last hop: for a device whose messages are relayed by a router, it's that router's signal.",s=>s.rssi_avg],["link","Link","How the device reached the coordinator at ZHA's last network scan",s=>this._link(s.ieee).text],["joins","Rejoins","Joins and rejoins in this window",s=>s.joins],["types","Main messages","",s=>""]],i=this._sortRows("stats",e.devices.filter(s=>this._devices[s.ieee]?.role!=="Coordinator"),Object.fromEntries(t.filter(s=>s[0]!=="types").map(s=>[s[0],s[3]])));return l`
       <div class="card table-wrap stats-table">
         <table>
           <thead>
             <tr>
-              ${t.map(([a,l,d])=>o`<th
-                  class="${a==="device"||a==="link"||a==="types"?"":"num"} ${a==="types"?"":"sortable"} ${this._statsSort===a?"sorted":""}"
-                  title=${d}
-                  @click=${()=>a!=="types"&&(this._statsSort=a)}
-                >
-                  ${l}
-                </th>`)}
+              ${t.map(([s,o,a])=>s==="types"?l`<th>${o}</th>`:this._th("stats",s,o,{num:s!=="device"&&s!=="link",text:s==="device"||s==="link",title:a}))}
             </tr>
           </thead>
           <tbody>
-            ${i.map(a=>{let l=this._link(a.ieee),d=a.types.slice(0,2);return o`<tr class=${this._statsDevice===a.ieee?"selected":""} @click=${()=>this._setStatsDevice(a.ieee)}>
-                <td>${this._deviceName(a.ieee)}</td>
-                <td class="num">${D(a.per_hour??a.messages)}</td>
-                <td class="num">${T(a.share)}</td>
-                <td class="num">${D(a.own_per_hour??a.own)||""}</td>
-                <td class="num">${a.reads?D(a.reads_per_hour??a.reads):""}</td>
-                <td class="num ${a.fail_rate>=.1?"bad":""}" title=${a.sent?`${a.failed} of ${a.sent}`:""}>
-                  ${a.fail_rate?T(a.fail_rate):a.sent?o`<span class="muted">0%</span>`:""}
+            ${i.map(s=>{let o=this._link(s.ieee),a=s.types.slice(0,2);return l`<tr class=${this._statsDevice===s.ieee?"selected":""} @click=${()=>this._setStatsDevice(s.ieee)}>
+                <td>${this._deviceName(s.ieee)}</td>
+                <td class="num">${D(s.per_hour??s.messages)}</td>
+                <td class="num">${T(s.share)}</td>
+                <td class="num">${D(s.own_per_hour??s.own)||""}</td>
+                <td class="num">${s.reads?D(s.reads_per_hour??s.reads):""}</td>
+                <td class="num ${s.fail_rate>=.1?"bad":""}" title=${s.sent?`${s.failed} of ${s.sent}`:""}>
+                  ${s.fail_rate?T(s.fail_rate):s.sent?l`<span class="muted">0%</span>`:""}
                 </td>
-                <td class="num" title=${a.latency_max!=null?`longest ${Ne(a.latency_max)}`:""}>
-                  ${Ne(a.latency_avg)}
+                <td class="num" title=${s.latency_max!=null?`longest ${je(s.latency_max)}`:""}>
+                  ${je(s.latency_avg)}
                 </td>
-                <td class="num" title=${a.rssi_min!=null?`${a.rssi_min} to ${a.rssi_max} dBm, LQI ${a.lqi_avg}`:""}>
-                  ${a.rssi_avg!=null?o`${Math.round(a.rssi_avg)} <span class="muted small">(${a.rssi_min})</span>`:""}
+                <td class="num" title=${s.rssi_min!=null?`${s.rssi_min} to ${s.rssi_max} dBm, LQI ${s.lqi_avg}`:""}>
+                  ${s.rssi_avg!=null?l`${Math.round(s.rssi_avg)} <span class="muted small">(${s.rssi_min})</span>`:""}
                 </td>
-                <td title=${l.title}>${l.text}</td>
-                <td class="num ${a.joins?"bad":""}">${a.joins||""}</td>
-                <td class="muted" title=${a.types.map(n=>`${n.direction==="in"?"\u2190":"\u2192"} ${n.cluster} ${n.command}: ${n.count}`).join(`
+                <td title=${o.title}>${o.text}</td>
+                <td class="num ${s.joins?"bad":""}">${s.joins||""}</td>
+                <td class="muted" title=${s.types.map(n=>`${n.direction==="in"?"\u2190":"\u2192"} ${n.cluster} ${n.command}: ${n.count}`).join(`
 `)}>
-                  ${d.map(n=>`${n.direction==="in"?"\u2190":"\u2192"} ${n.cluster} ${n.command.replace(/_/g," ")}`).join(", ")}
+                  ${a.map(n=>`${n.direction==="in"?"\u2190":"\u2192"} ${n.cluster} ${n.command.replace(/_/g," ")}`).join(", ")}
                 </td>
               </tr>`})}
           </tbody>
         </table>
-        ${i.length?c:o`<div class="empty">No messages in this window.</div>`}
+        ${i.length?h:l`<div class="empty">No messages in this window.</div>`}
       </div>
-    `}_renderHealth(){let e=this._health;if(!e)return o`<div class="card">Loading…</div>`;let t=e.devices.filter(n=>this._devices[n.ieee]?.role!=="Coordinator").slice().sort((n,h)=>(oe[n.state]?.order??9)-(oe[h.state]?.order??9)||this._deviceName(n.ieee).localeCompare(this._deviceName(h.ieee))),s=t.filter(n=>n.state==="silent"),i=t.filter(n=>n.joins_24h),[a,l]=e.failures_1h||[0,0],d=(e.counters||[]).filter(n=>this._allCounters||n.since_start);return o`<div class="page">
+    `}_renderHealth(){let e=this._health;if(!e)return l`<div class="card">Loading…</div>`;let t=e.devices.filter(d=>this._devices[d.ieee]?.role!=="Coordinator").slice().sort((d,p)=>(q[d.state]?.order??9)-(q[p.state]?.order??9)||this._deviceName(d.ieee).localeCompare(this._deviceName(p.ieee))),i=d=>{let p=this._devices[d]||{};return[p.role==="EndDevice"?"end device":p.role?.toLowerCase(),p.power].filter(Boolean).join(", ")},s=this._sortRows("health",t,{device:d=>this._deviceName(d.ieee),type:d=>i(d.ieee),state:d=>q[d.state]?.order??9,heard:d=>d.last_heard||d.last_seen,interval:d=>d.interval,silent_after:d=>d.silent_after,joins:d=>d.joins_24h?d.joins_24h*1e3+d.joins_1h:null,link:d=>this._link(d.ieee).text}),o=t.filter(d=>d.state==="silent"),a=t.filter(d=>d.joins_24h),[n,c]=e.failures_1h||[0,0],u=this._sortRows("counters",(e.counters||[]).filter(d=>this._allCounters||d.since_start),{name:d=>d.name.replace(/_/g," ").toLowerCase(),value:d=>d.value,since_start:d=>d.since_start,last_hour:d=>d.last_hour,last_5min:d=>d.last_5min});return l`<div class="page">
       <div class="card health-summary">
-        ${e.capturing?s.length?o`<span class="chip bad-chip">${s.length} silent</span>
-                <span>${s.map(n=>this._deviceName(n.ieee)).join(", ")}</span>`:o`<span class="chip ok">ok</span> <span>No device is quieter than usual.</span>`:o`<span class="chip warn">capture off</span> <span class="muted">Health is only measured while capturing.</span>`}
-        ${i.length?o`<span><b>${i.length}</b> device${i.length>1?"s":""} rejoined in 24 h</span>`:c}
-        ${e.capturing&&e.failures_1h?o`<span title="Messages the coordinator sent in the last hour that failed"
-              >Failed sends, last hour: <b class=${a&&l/a>=.05?"bad":""}>${l}</b> of ${a}${a?` (${T(l/a,1)})`:""}</span
-            >`:c}
+        ${e.capturing?o.length?l`<span class="chip bad-chip">${o.length} silent</span>
+                <span>${o.map(d=>this._deviceName(d.ieee)).join(", ")}</span>`:l`<span class="chip ok">ok</span> <span>No device is quieter than usual.</span>`:l`<span class="chip warn">capture off</span> <span class="muted">Health is only measured while capturing.</span>`}
+        ${a.length?l`<span><b>${a.length}</b> device${a.length>1?"s":""} rejoined in 24 h</span>`:h}
+        ${e.capturing&&e.failures_1h?l`<span title="Messages the coordinator sent in the last hour that failed"
+              >Failed sends, last hour: <b class=${n&&c/n>=.05?"bad":""}>${c}</b> of ${n}${n?` (${T(c/n,1)})`:""}</span
+            >`:h}
         <div class="muted small">
           Each device's usual interval is learned while capturing. A device is silent when it has been quiet for 3 times
-          its usual interval and 1.5 times its longest gap, and at least 15 minutes (2 hours for battery devices). The
+          its usual interval and 1.5 times its longest gap, and at least 15 minutes (6 hours for battery devices). The
           sensors <i>ZHA Viewer silent devices</i> and <i>ZHA Viewer failed sends</i> show the same in Home Assistant.
         </div>
       </div>
@@ -242,28 +241,28 @@ Stored messages: ${E(e.first_ts)} \u2013 ${E(e.last_ts)}`);let i=e.first_ts&&e.f
         <table>
           <thead>
             <tr>
-              <th>Device</th>
-              <th>Type</th>
-              <th>State</th>
-              <th>Last heard</th>
-              <th class="num" title="Typical time between messages (90th percentile of the gaps)">Usual interval</th>
-              <th class="num" title="Flagged silent after this long">Silent after</th>
-              <th class="num" title="Joins and rejoins, last hour / last 24 hours">Rejoins</th>
-              <th title="How the device reached the coordinator at ZHA's last network scan">Link</th>
+              ${this._th("health","device","Device",{text:!0})}
+              ${this._th("health","type","Type",{text:!0})}
+              ${this._th("health","state","State",{text:!0})}
+              ${this._th("health","heard","Last heard")}
+              ${this._th("health","interval","Usual interval",{num:!0,title:"Typical time between messages (90th percentile of the gaps)"})}
+              ${this._th("health","silent_after","Silent after",{num:!0,title:"Flagged silent after this long"})}
+              ${this._th("health","joins","Rejoins",{num:!0,title:"Joins and rejoins, last hour / last 24 hours"})}
+              ${this._th("health","link","Link",{text:!0,title:"How the device reached the coordinator at ZHA's last network scan"})}
             </tr>
           </thead>
           <tbody>
-            ${t.map(n=>{let h=this._devices[n.ieee]||{},u=oe[n.state]||{label:n.state,text:""},p=this._link(n.ieee),_=n.last_heard||n.last_seen;return o`<tr class="state-${n.state}" @click=${()=>this._showDeviceMessages(n.ieee)}>
-                <td>${this._deviceName(n.ieee)}</td>
-                <td class="muted">${[h.role==="EndDevice"?"end device":h.role?.toLowerCase(),h.power].filter(Boolean).join(", ")}</td>
-                <td><span class="chip small-chip state ${n.state}" title=${u.text}>${u.label}</span></td>
-                <td title=${_?E(_)+(n.last_heard?"":" (seen by ZHA before this capture)"):""}>
-                  ${Me(_)}${!n.last_heard&&n.last_seen?o` <span class="muted small">(ZHA)</span>`:c}
+            ${s.map(d=>{let p=q[d.state]||{label:d.state,text:""},m=this._link(d.ieee),$=d.last_heard||d.last_seen;return l`<tr class="state-${d.state}" @click=${()=>this._showDeviceMessages(d.ieee)}>
+                <td>${this._deviceName(d.ieee)}</td>
+                <td class="muted">${i(d.ieee)}</td>
+                <td><span class="chip small-chip state ${d.state}" title=${p.text}>${p.label}</span></td>
+                <td title=${$?E($)+(d.last_heard?"":" (seen by ZHA before this capture)"):""}>
+                  ${Ne($)}${!d.last_heard&&d.last_seen?l` <span class="muted small">(ZHA)</span>`:h}
                 </td>
-                <td class="num">${n.interval!=null?de(n.interval):n.samples?o`<span class="muted small">${n.samples} gaps</span>`:""}</td>
-                <td class="num">${de(n.silent_after)}</td>
-                <td class="num ${n.joins_1h?"bad":""}">${n.joins_24h?`${n.joins_1h} / ${n.joins_24h}`:""}</td>
-                <td title=${p.title}>${p.text}</td>
+                <td class="num">${d.interval!=null?de(d.interval):d.samples?l`<span class="muted small">${d.samples} gaps</span>`:""}</td>
+                <td class="num">${de(d.silent_after)}</td>
+                <td class="num ${d.joins_1h?"bad":""}">${d.joins_24h?`${d.joins_1h} / ${d.joins_24h}`:""}</td>
+                <td title=${m.title}>${m.text}</td>
               </tr>`})}
           </tbody>
         </table>
@@ -272,40 +271,40 @@ Stored messages: ${E(e.first_ts)} \u2013 ${E(e.last_ts)}`);let i=e.first_ts&&e.f
         <div class="section-label">
           Coordinator counters
           <label class="small"
-            ><input type="checkbox" .checked=${this._allCounters} @change=${n=>this._allCounters=n.target.checked} />
+            ><input type="checkbox" .checked=${this._allCounters} @change=${d=>this._allCounters=d.target.checked} />
             Show unchanged</label
           >
         </div>
-        ${e.counters?.length?o`<table class="kv counter-table">
+        ${e.counters?.length?l`<table class="kv counter-table">
               <thead>
                 <tr>
-                  <th>Counter</th>
-                  <th class="num">Total</th>
-                  <th class="num">Since capture start</th>
-                  <th class="num">Last hour</th>
-                  <th class="num">Last 5 min</th>
+                  ${this._th("counters","name","Counter",{text:!0})}
+                  ${this._th("counters","value","Total",{num:!0})}
+                  ${this._th("counters","since_start","Since capture start",{num:!0})}
+                  ${this._th("counters","last_hour","Last hour",{num:!0})}
+                  ${this._th("counters","last_5min","Last 5 min",{num:!0})}
                 </tr>
               </thead>
-              ${d.map(n=>o`<tr>
-                  <th title=${n.group}>${n.name.replace(/_/g," ").toLowerCase()} <span class="muted small">${n.group}</span></th>
-                  <td class="num">${n.value}</td>
-                  <td class="num">${n.since_start||""}</td>
-                  <td class="num">${n.last_hour||""}</td>
-                  <td class="num">${n.last_5min||""}</td>
+              ${u.map(d=>l`<tr>
+                  <th title=${d.group}>${d.name.replace(/_/g," ").toLowerCase()} <span class="muted small">${d.group}</span></th>
+                  <td class="num">${d.value}</td>
+                  <td class="num">${d.since_start||""}</td>
+                  <td class="num">${d.last_hour||""}</td>
+                  <td class="num">${d.last_5min||""}</td>
                 </tr>`)}
             </table>
             <div class="muted small">
               Kept by the radio library (bellows/zigpy), which reads them from the dongle itself; reading them sends
-              nothing over Zigbee.${d.length?"":" No counter has changed since capturing started."}
-            </div>`:o`<div class="muted small">
+              nothing over Zigbee.${u.length?"":" No counter has changed since capturing started."}
+            </div>`:l`<div class="muted small">
               ${e.capturing?"Read once a minute: the first reading comes within a minute.":"Read only while capturing."}
             </div>`}
       </div>
-    </div>`}_renderFilters(){let e=this._filters;return o`
+    </div>`}_renderFilters(){let e=this._filters;return l`
       <div class="card filters">
         <select .value=${e.ieee} @change=${t=>this._setFilter("ieee",t.target.value)}>
           <option value="">All devices</option>
-          ${this._sortedDevices().map(([t,s])=>o`<option value=${t} ?selected=${e.ieee===t}>${s.name}${s.area?` (${s.area})`:""}</option>`)}
+          ${this._sortedDevices().map(([t,i])=>l`<option value=${t} ?selected=${e.ieee===t}>${i.name}${i.area?` (${i.area})`:""}</option>`)}
         </select>
         <select .value=${e.direction} @change=${t=>this._setFilter("direction",t.target.value)}>
           <option value="">In + out</option>
@@ -313,12 +312,12 @@ Stored messages: ${E(e.first_ts)} \u2013 ${E(e.last_ts)}`);let i=e.first_ts&&e.f
           <option value="out">Sent</option>
         </select>
         <select .value=${e.kind} @change=${t=>this._setFilter("kind",t.target.value)}>
-          ${Object.entries(Ve).map(([t,s])=>o`<option value=${t} ?selected=${e.kind===t}>${s}</option>`)}
+          ${Object.entries(Ve).map(([t,i])=>l`<option value=${t} ?selected=${e.kind===t}>${i}</option>`)}
         </select>
         <select .value=${e.issue} @change=${t=>this._setFilter("issue",t.target.value)}>
           <option value="" ?selected=${!e.issue}>Any delivery</option>
           <option value="any" ?selected=${e.issue==="any"}>Any problem</option>
-          ${Object.entries(g).map(([t,s])=>o`<option value=${t} ?selected=${e.issue===t}>Problem: ${s.label}</option>`)}
+          ${Object.entries(g).map(([t,i])=>l`<option value=${t} ?selected=${e.issue===t}>Problem: ${i.label}</option>`)}
         </select>
         <label><input type="checkbox" .checked=${e.failed_only} @change=${t=>this._setFilter("failed_only",t.target.checked)} /> Failed only</label>
         <label title="Messages with unknown attributes, commands or bytes, to investigate"
@@ -339,7 +338,7 @@ Stored messages: ${E(e.first_ts)} \u2013 ${E(e.last_ts)}`);let i=e.first_ts&&e.f
           Clear filters
         </button>
       </div>
-    `}_renderTable(){return o`
+    `}_renderTable(){return l`
       <div class="card table-wrap">
         <table>
           <thead>
@@ -360,16 +359,16 @@ Stored messages: ${E(e.first_ts)} \u2013 ${E(e.last_ts)}`);let i=e.first_ts&&e.f
             ${this._rows.map(e=>this._renderRow(e))}
           </tbody>
         </table>
-        ${!this._rows.length&&!this._loading?o`<div class="empty">No messages${this._status?.messages?" match the filters":" captured yet"}.</div>`:c}
-        ${this._hasOlder?o`<button class="older" ?disabled=${this._loading} @click=${this._loadOlder}>Load older</button>`:c}
+        ${!this._rows.length&&!this._loading?l`<div class="empty">No messages${this._status?.messages?" match the filters":" captured yet"}.</div>`:h}
+        ${this._hasOlder?l`<button class="older" ?disabled=${this._loading} @click=${this._loadOlder}>Load older</button>`:h}
       </div>
-    `}_renderRow(e){let t=e.status==="failed",s=e.direction==="in"?"\u2190":e.direction==="out"?"\u2192":"\xB7";return o`
+    `}_renderRow(e){let t=e.status==="failed",i=e.direction==="in"?"\u2190":e.direction==="out"?"\u2192":"\xB7";return l`
       <tr
         class="${t?"failed":""} ${this._selected?.id===e.id?"selected":""} kind-${e.kind}"
         @click=${()=>this._selected=this._selected?.id===e.id?null:e}
       >
         <td class="mono" title=${E(e.ts)}>${Te(e.ts)}</td>
-        <td class="dir" title=${ne[e.kind]||e.kind}>${s}</td>
+        <td class="dir" title=${oe[e.kind]||e.kind}>${i}</td>
         <td>${this._deviceName(e.src_ieee,e.src_nwk)}</td>
         <td>${this._target(e)}</td>
         <td>${this._cluster(e)}</td>
@@ -378,70 +377,70 @@ Stored messages: ${E(e.first_ts)} \u2013 ${E(e.last_ts)}`);let i=e.first_ts&&e.f
         <td class="num">${e.lqi??""}</td>
         <td class="num">${e.rssi??""}</td>
         <td>
-          ${t?o`<span class="bad">${e.status_name||"failed"}</span>`:e.status==="ok"?"ok":""}
-          ${le(e).filter(i=>i!=="delivery_failed").map(i=>o` <span class="badge issue-${i}" title=${g[i]?.text||i}>${g[i]?.label||i}</span>`)}
-          ${e.pair_id&&e.latency_ms!=null?o`<span class="muted small"> ${e.latency_ms} ms</span>`:c}
+          ${t?l`<span class="bad">${e.status_name||"failed"}</span>`:e.status==="ok"?"ok":""}
+          ${le(e).filter(s=>s!=="delivery_failed").map(s=>l` <span class="badge issue-${s}" title=${g[s]?.text||s}>${g[s]?.label||s}</span>`)}
+          ${e.pair_id&&e.latency_ms!=null?l`<span class="muted small"> ${e.latency_ms} ms</span>`:h}
         </td>
       </tr>
-    `}_decodeMark(e){if(e.decode_status!=="partial"&&e.decode_status!=="raw")return c;let t=e.decoded?.issues?.join(`
-`)||"";return o`<span class="mark" title=${`Not fully decoded:
-${t}`}>?</span>`}_renderLinks(e){let t=le(e),s=e.direction==="out"?t.includes("ack_lost_likely")?"Heard meanwhile":"Reply":"Request";return!t.length&&!e.pair_id&&!e.first_id?c:o`
-      ${t.length?o`<ul class="problems-list">
-            ${t.map(i=>o`<li><span class="badge issue-${i}">${g[i]?.label||i}</span> ${g[i]?.text||""}</li>`)}
-          </ul>`:c}
+    `}_decodeMark(e){if(e.decode_status!=="partial"&&e.decode_status!=="raw")return h;let t=e.decoded?.issues?.join(`
+`)||"";return l`<span class="mark" title=${`Not fully decoded:
+${t}`}>?</span>`}_renderLinks(e){let t=le(e),i=e.direction==="out"?t.includes("ack_lost_likely")?"Heard meanwhile":"Reply":"Request";return!t.length&&!e.pair_id&&!e.first_id?h:l`
+      ${t.length?l`<ul class="problems-list">
+            ${t.map(s=>l`<li><span class="badge issue-${s}">${g[s]?.label||s}</span> ${g[s]?.text||""}</li>`)}
+          </ul>`:h}
       <div class="links">
-        ${e.pair_id?o`<a @click=${()=>this._select(e.pair_id)}>${s} #${e.pair_id}</a>${e.latency_ms!=null?o` <span class="muted">(${e.latency_ms} ms after the send was confirmed)</span>`:c}`:c}
-        ${e.first_id?o`<a @click=${()=>this._select(e.first_id)}>Original #${e.first_id}</a>`:c}
+        ${e.pair_id?l`<a @click=${()=>this._select(e.pair_id)}>${i} #${e.pair_id}</a>${e.latency_ms!=null?l` <span class="muted">(${e.latency_ms} ms after the send was confirmed)</span>`:h}`:h}
+        ${e.first_id?l`<a @click=${()=>this._select(e.first_id)}>Original #${e.first_id}</a>`:h}
       </div>
-    `}_renderDecoded(e){let t=e.decoded;if(!t||!e.decode_status)return c;let s={full:"decoded",partial:"partly decoded",raw:"not decoded"}[e.decode_status],i=t.attributes||[],a=t.fields?Object.entries(t.fields):[],l=d=>d!=null&&typeof d=="object"?JSON.stringify(d):String(d);return o`
+    `}_renderDecoded(e){let t=e.decoded;if(!t||!e.decode_status)return h;let i={full:"decoded",partial:"partly decoded",raw:"not decoded"}[e.decode_status],s=t.attributes||[],o=t.fields?Object.entries(t.fields):[],a=n=>n!=null&&typeof n=="object"?JSON.stringify(n):String(n);return l`
       <div class="section-label">
-        Decoded${t.command?o` · <b>${t.command.replace(/_/g," ")}</b>`:c}
-        <span class="chip small-chip ${e.decode_status==="full"?"ok":"warn"}">${s}</span>
+        Decoded${t.command?l` · <b>${t.command.replace(/_/g," ")}</b>`:h}
+        <span class="chip small-chip ${e.decode_status==="full"?"ok":"warn"}">${i}</span>
       </div>
-      ${i.length?o`<table class="kv attrs">
-            ${i.map(d=>o`<tr>
-                <th title=${d.id!=null?m(d.id):""}>
-                  ${d.label||d.name||(d.id!=null?m(d.id):"all")}
-                  ${d.label&&d.name?o`<div class="muted small">${d.name}</div>`:c}
+      ${s.length?l`<table class="kv attrs">
+            ${s.map(n=>l`<tr>
+                <th title=${n.id!=null?_(n.id):""}>
+                  ${n.label||n.name||(n.id!=null?_(n.id):"all")}
+                  ${n.label&&n.name?l`<div class="muted small">${n.name}</div>`:h}
                 </th>
                 <td>
-                  ${"value"in d?o`<b>${d.scale_assumed?"~":""}${l(d.value)}${d.unit?` ${d.unit}`:""}</b>
-                        ${d.raw!==d.value?o`<span class="muted"> (raw ${l(d.raw)})</span>`:c}`:"raw"in d?l(d.raw):c}
-                  ${d.status&&d.status!=="SUCCESS"?o`<span class="bad">${d.status}</span>`:c}
-                  ${d.min_interval!=null?o`every ${d.min_interval}–${d.max_interval} s`:c}
-                  ${d.type?o`<span class="muted small"> ${d.type}</span>`:c}
-                  ${d.record?o`<span class="muted small">${l(d.record)}</span>`:c}
+                  ${"value"in n?l`<b>${n.scale_assumed?"~":""}${a(n.value)}${n.unit?` ${n.unit}`:""}</b>
+                        ${n.raw!==n.value?l`<span class="muted"> (raw ${a(n.raw)})</span>`:h}`:"raw"in n?a(n.raw):h}
+                  ${n.status&&n.status!=="SUCCESS"?l`<span class="bad">${n.status}</span>`:h}
+                  ${n.min_interval!=null?l`every ${n.min_interval}–${n.max_interval} s`:h}
+                  ${n.type?l`<span class="muted small"> ${n.type}</span>`:h}
+                  ${n.record?l`<span class="muted small">${a(n.record)}</span>`:h}
                 </td>
               </tr>`)}
-          </table>`:c}
-      ${a.length?o`<table class="kv">
-            ${a.map(([d,n])=>o`<tr><th>${d}</th><td>${l(n)}</td></tr>`)}
-          </table>`:c}
-      ${t.datapoints?.length?o`<table class="kv attrs">
-            ${t.datapoints.map(d=>o`<tr>
+          </table>`:h}
+      ${o.length?l`<table class="kv">
+            ${o.map(([n,c])=>l`<tr><th>${n}</th><td>${a(c)}</td></tr>`)}
+          </table>`:h}
+      ${t.datapoints?.length?l`<table class="kv attrs">
+            ${t.datapoints.map(n=>l`<tr>
                 <th>
-                  ${d.names?.length?d.names.map(n=>o`<div>${n.name}${n.endpoint?o`<span class="muted small"> ep ${n.endpoint}</span>`:c}</div>`):o`<span class="muted">unnamed</span>`}
-                  <div class="muted small">dp ${d.dp}</div>
+                  ${n.names?.length?n.names.map(c=>l`<div>${c.name}${c.endpoint?l`<span class="muted small"> ep ${c.endpoint}</span>`:h}</div>`):l`<span class="muted">unnamed</span>`}
+                  <div class="muted small">dp ${n.dp}</div>
                 </th>
                 <td>
-                  ${d.names?.some(n=>"value"in n)?o`<b>${d.names.map(n=>"value"in n?l(n.value)+(n.unit?` ${n.unit}`:""):"").filter(Boolean).join(", ")}</b>
-                        <span class="muted"> (raw ${l(d.raw)})</span>`:o`<b>${l(d.raw)}</b>`}
-                  <span class="muted small"> ${d.type}</span>
+                  ${n.names?.some(c=>"value"in c)?l`<b>${n.names.map(c=>"value"in c?a(c.value)+(c.unit?` ${c.unit}`:""):"").filter(Boolean).join(", ")}</b>
+                        <span class="muted"> (raw ${a(n.raw)})</span>`:l`<b>${a(n.raw)}</b>`}
+                  <span class="muted small"> ${n.type}</span>
                 </td>
               </tr>`)}
-          </table>`:c}
-      ${t.definition?o`<div class="muted small">Definitions from ${t.definition}</div>`:c}
-      ${i.some(d=>d.scale_assumed)?o`<div class="muted small">~ The device's multiplier/divisor isn't known yet, so 1 was assumed.</div>`:c}
-      ${t.unparsed_hex?o`<div class="muted small">Not decoded: <span class="mono">${t.unparsed_hex}</span></div>`:c}
-      ${t.issues?.length?o`<ul class="issues">
-            ${t.issues.map(d=>o`<li>${d}</li>`)}
-          </ul>`:c}
-    `}_renderDevice(e){let t=e.direction==="out"?e.dst_ieee:e.src_ieee,s=t&&this._devices[t];if(!s||s.role==="Coordinator")return c;let i=[["Name",s.name+(s.area?` (${s.area})`:"")],["Model",[s.manufacturer,s.model].filter(Boolean).join(" \xB7 ")],["Type",[s.role,s.power].filter(Boolean).join(", ")],["Quirk",s.quirk||"none"]].filter(([,a])=>a);return o`
+          </table>`:h}
+      ${t.definition?l`<div class="muted small">Definitions from ${t.definition}</div>`:h}
+      ${s.some(n=>n.scale_assumed)?l`<div class="muted small">~ The device's multiplier/divisor isn't known yet, so 1 was assumed.</div>`:h}
+      ${t.unparsed_hex?l`<div class="muted small">Not decoded: <span class="mono">${t.unparsed_hex}</span></div>`:h}
+      ${t.issues?.length?l`<ul class="issues">
+            ${t.issues.map(n=>l`<li>${n}</li>`)}
+          </ul>`:h}
+    `}_renderDevice(e){let t=e.direction==="out"?e.dst_ieee:e.src_ieee,i=t&&this._devices[t];if(!i||i.role==="Coordinator")return h;let s=[["Name",i.name+(i.area?` (${i.area})`:"")],["Model",[i.manufacturer,i.model].filter(Boolean).join(" \xB7 ")],["Type",[i.role,i.power].filter(Boolean).join(", ")],["Quirk",i.quirk||"none"]].filter(([,o])=>o);return l`
       <div class="section-label">Device</div>
       <table class="kv">
-        ${i.map(([a,l])=>o`<tr><th>${a}</th><td>${l}</td></tr>`)}
+        ${s.map(([o,a])=>l`<tr><th>${o}</th><td>${a}</td></tr>`)}
       </table>
-    `}_renderDetails(e){let t=[["Time",E(e.ts)+" \xB7 "+Te(e.ts)],["Type",ne[e.kind]||e.kind],["From",`${this._deviceName(e.src_ieee,e.src_nwk)}  ${e.src_ieee||""} ${m(e.src_nwk)}`],["To",`${this._target(e)}  ${e.dst_ieee||""} ${m(e.dst_nwk)}`],["Delivery",e.dst_mode],["Profile / cluster",e.profile!=null?`${m(e.profile)} / ${m(e.cluster)} ${e.cluster_name||""}`:null],["Endpoints",e.src_ep!=null?`${e.src_ep} \u2192 ${e.dst_ep}`:null],["Frame",[e.frame_kind,e.zcl_direction?.replace("_"," ")].filter(Boolean).join(", ")],["Command",e.command_id!=null?`0x${e.command_id.toString(16).padStart(2,"0")} ${e.command_name||""}`:null],["Manufacturer",e.manufacturer!=null?m(e.manufacturer):null],["TSN / APS seq",[e.tsn,e.aps_seq].map(i=>i??"\u2013").join(" / ")],["LQI / RSSI",e.lqi!=null?`${e.lqi} / ${e.rssi} dBm`:null],["Status",e.status?`${e.status} ${e.status_name||""} ${e.status_code!=null?`(0x${e.status_code.toString(16)})`:""}`:null],["Relays",e.relays?e.relays.map(i=>this._nameForNwk(i)).join(" \u2192 ")||"direct":null],["EZSP type",e.ezsp_type],["Detail",e.detail?JSON.stringify(e.detail):null]].filter(([,i])=>i!=null&&i!==""),s=e.payload_hex?e.payload_hex.match(/.{1,2}/g).join(" "):null;return o`
+    `}_renderDetails(e){let t=[["Time",E(e.ts)+" \xB7 "+Te(e.ts)],["Type",oe[e.kind]||e.kind],["From",`${this._deviceName(e.src_ieee,e.src_nwk)}  ${e.src_ieee||""} ${_(e.src_nwk)}`],["To",`${this._target(e)}  ${e.dst_ieee||""} ${_(e.dst_nwk)}`],["Delivery",e.dst_mode],["Profile / cluster",e.profile!=null?`${_(e.profile)} / ${_(e.cluster)} ${e.cluster_name||""}`:null],["Endpoints",e.src_ep!=null?`${e.src_ep} \u2192 ${e.dst_ep}`:null],["Frame",[e.frame_kind,e.zcl_direction?.replace("_"," ")].filter(Boolean).join(", ")],["Command",e.command_id!=null?`0x${e.command_id.toString(16).padStart(2,"0")} ${e.command_name||""}`:null],["Manufacturer",e.manufacturer!=null?_(e.manufacturer):null],["TSN / APS seq",[e.tsn,e.aps_seq].map(s=>s??"\u2013").join(" / ")],["LQI / RSSI",e.lqi!=null?`${e.lqi} / ${e.rssi} dBm`:null],["Status",e.status?`${e.status} ${e.status_name||""} ${e.status_code!=null?`(0x${e.status_code.toString(16)})`:""}`:null],["Relays",e.relays?e.relays.map(s=>this._nameForNwk(s)).join(" \u2192 ")||"direct":null],["EZSP type",e.ezsp_type],["Detail",e.detail?JSON.stringify(e.detail):null]].filter(([,s])=>s!=null&&s!==""),i=e.payload_hex?e.payload_hex.match(/.{1,2}/g).join(" "):null;return l`
       <div class="card details">
         <div class="details-head">
           <b>Message #${e.id}</b>
@@ -450,15 +449,15 @@ ${t}`}>?</span>`}_renderLinks(e){let t=le(e),s=e.direction==="out"?t.includes("a
         ${this._renderLinks(e)} ${this._renderDecoded(e)} ${this._renderDevice(e)}
         <div class="section-label">Message</div>
         <table class="kv">
-          ${t.map(([i,a])=>o`<tr><th>${i}</th><td>${a}</td></tr>`)}
+          ${t.map(([s,o])=>l`<tr><th>${s}</th><td>${o}</td></tr>`)}
         </table>
-        ${s?o`<div class="payload-label">Payload (${e.payload_len} bytes)</div>
-              <pre class="payload">${s}</pre>`:e.kind==="tx"?o`<div class="muted small">
+        ${i?l`<div class="payload-label">Payload (${e.payload_len} bytes)</div>
+              <pre class="payload">${i}</pre>`:e.kind==="tx"?l`<div class="muted small">
                 Contents of sent messages are not recorded. You can turn on "Record outgoing message contents" in the
                 integration options (read the caution there first).
-              </div>`:c}
+              </div>`:h}
       </div>
-    `}static styles=Z`
+    `}static styles=K`
     :host {
       display: block;
       height: 100%;
@@ -631,11 +630,10 @@ ${t}`}>?</span>`}_renderLinks(e){let t=le(e),s=e.direction==="out"?t.includes("a
     }
     .details {
       overflow: auto;
-      /* Stays in view even if the page itself scrolls. */
-      position: sticky;
-      top: 0;
+      overscroll-behavior: contain;
+      /* Never taller than the list beside it, so the page itself doesn't scroll. */
       align-self: start;
-      max-height: calc(100vh - var(--header-height, 56px) - 24px);
+      max-height: 100%;
       box-sizing: border-box;
     }
     .section-label {
@@ -800,6 +798,13 @@ ${t}`}>?</span>`}_renderLinks(e){let t=le(e),s=e.direction==="out"?t.includes("a
     .content {
       overflow-y: auto;
     }
+    /* The log: only the table and the details scroll, each inside its own card. */
+    .content.fixed {
+      overflow: hidden;
+    }
+    .content.fixed .table-wrap {
+      overscroll-behavior: contain;
+    }
     .page {
       display: flex;
       flex-direction: column;
@@ -963,6 +968,17 @@ ${t}`}>?</span>`}_renderLinks(e){let t=le(e),s=e.direction==="out"?t.includes("a
     }
     th.sortable {
       cursor: pointer;
+      user-select: none;
+      white-space: nowrap;
+    }
+    th.sortable:hover {
+      color: var(--primary-text-color);
+    }
+    th .arrow {
+      display: inline-block;
+      width: 1em;
+      font-size: 10px;
+      text-align: center;
     }
     th.sorted {
       color: var(--primary-color);

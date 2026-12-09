@@ -318,10 +318,26 @@ class DecoderTests(unittest.TestCase):
         self.assertTrue(row["summary"].startswith("app_version 72"))
 
     def test_bad_arguments_keep_the_command(self) -> None:
-        row = self.decode("08920a07f04800", 0x0300)  # Tuya array attribute, too short
+        row = self.decode("08920a07f04802", 0x0300)  # unknown data type 0x02
         self.assertEqual(row["decode_status"], "partial")
         self.assertEqual(row["decoded"]["command"], "Report_Attributes")
-        self.assertEqual(row["decoded"]["unparsed_hex"], "07f04800")
+        self.assertEqual(row["decoded"]["unparsed_hex"], "07f04802")
+
+    def test_tuya_byte_strings(self) -> None:
+        # Flood light: type 0x48 with a 1-byte length, which zigpy rejects.
+        row = self.decode("08920a07f04800", 0x0300)
+        self.assertEqual(row["summary"], "0xF007 (empty)")
+        row = self.decode("08920a03f0480a00000e0d00000000c800", 0x0300)
+        attr = row["decoded"]["attributes"][0]
+        self.assertEqual((attr["type"], attr["raw"]), ("bytes (Tuya)", "00000e0d00000000c800"))
+        self.assertEqual(row["decode_status"], "partial")
+        self.assertNotIn("unparsed_hex", row["decoded"])
+
+    def test_tuya_attributes_named_as_in_zigbee2mqtt(self) -> None:
+        row = self.decode("08920a00f02000", 0x0300)
+        self.assertEqual((row["decode_status"], row["summary"]), ("full", "Tuya color mode white"))
+        row = self.decode("08920a00f021e803", 0x0008)
+        self.assertEqual(row["summary"], "Tuya level 100 %")
 
     def test_enum_values_get_names(self) -> None:
         row = self.decode("18ad01080000300203000021327304000021016b070000218f00", 0x0300)

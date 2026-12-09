@@ -15,9 +15,9 @@ MIN_SAMPLES = 4  # gaps needed before a device's usual interval is trusted
 FACTOR = 3.0  # silent after this many usual intervals...
 MAX_FACTOR = 1.5  # ...and 1.5 times the longest gap seen
 MIN_SILENCE = 15 * 60.0  # never flag a mains device quiet for less than 15 minutes
-# Battery sensors often report only on events (motion, a door): quiet nights are normal.
-# ZHA itself marks them unavailable after 6 hours.
-MIN_SILENCE_BATTERY = 2 * 3600.0
+# Battery sensors often report only on events (motion, a door), and many Tuya ones check
+# in only every 4 hours: quiet nights are normal. ZHA marks them unavailable after 6 hours.
+MIN_SILENCE_BATTERY = 6 * 3600.0
 GAP_HISTORY = 50
 JOIN_HISTORY = 50
 COUNTER_HISTORY = 70  # one snapshot a minute: a bit more than an hour

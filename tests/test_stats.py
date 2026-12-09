@@ -112,7 +112,7 @@ class HealthTests(unittest.TestCase):
         h.observe([row(20000, "rx", SENSOR)], capture_started=19000)  # gap spans a pause
         entry = h.report(20000, 19000, {SENSOR: {"power": "battery"}})["devices"][0]
         self.assertEqual(entry["interval"], 600)
-        self.assertEqual(entry["silent_after"], 7200)  # battery floor
+        self.assertEqual(entry["silent_after"], 21600)  # battery floor
         self.assertEqual(entry["samples"], 9)
 
     def test_joins(self) -> None:

@@ -118,7 +118,21 @@ UNITS: dict[tuple[int, str], tuple[float | Converter, str, str | None]] = {
 # Friendlier words for some values.
 VALUE_NAMES: dict[tuple[int, str], dict[Any, str]] = {
     (0x0006, "on_off"): {"false": "off", "true": "on", False: "off", True: "on"},
+    (0x0300, "tuya_rgb_mode"): {0: "white", 1: "color"},
 }
+
+VALUE_LABELS: dict[tuple[int, str], str] = {(0x0300, "tuya_rgb_mode"): "Tuya color mode"}
+
+# Tuya attributes on standard clusters that no zigpy cluster or quirk defines.
+# Names and meanings as Zigbee2MQTT uses them (zigbee-herdsman-converters, lib/tuya.ts).
+TUYA_ATTRIBUTES: dict[tuple[int, int], str] = {
+    (0x0008, 0xF000): "tuya_brightness",  # 0-1000
+    (0x0300, 0xF000): "tuya_rgb_mode",  # 0 white (color temperature), 1 color
+    (0x0300, 0xF001): "tuya_brightness",
+}
+UNITS[(0x0008, "tuya_brightness")] = (0.1, "%", "Tuya level")
+
+TUYA_BYTES = 0x48  # Tuya sends private values as type "array" with a 1-byte length
 
 # Attributes whose scale depends on device attributes: marked when those are unknown.
 SCALE_DEPENDS: dict[tuple[int, str], tuple[str, str]] = {
@@ -314,16 +328,29 @@ class Decoder:
             decoded["definition"] = f"{device_cls.__module__}.{device_cls.__name__}"
         try:
             args, left = schema.deserialize(rest)
+            records = None
         except Exception as err:  # noqa: BLE001 - the header is still worth showing
-            issues.append(f"{name} arguments could not be decoded: {err}")
-            decoded["unparsed_hex"] = rest.hex()
-            return decoded, None
+            records, left = (
+                self._lenient_records(rest, name == "Read_Attributes_rsp", issues)
+                if name in ("Report_Attributes", "Read_Attributes_rsp")
+                else (None, rest)
+            )
+            if not records:
+                issues.append(f"{name} arguments could not be decoded: {err}")
+                decoded["unparsed_hex"] = rest.hex()
+                return decoded, None
         if left:
             issues.append(f"{len(left)} bytes left over")
             decoded["unparsed_hex"] = left.hex()
 
         if name in _ATTRIBUTE_COMMANDS:
-            attrs = self._attribute_records(cls, cluster_id, manufacturer, args, scales, issues)
+            if records is None:
+                records = []
+                for fld in getattr(args, "fields", []):
+                    value = getattr(args, fld.name, None)
+                    if isinstance(value, list):
+                        records.extend(value)
+            attrs = self._attribute_records(cls, cluster_id, manufacturer, records, scales, issues)
             decoded["attributes"] = attrs
             return decoded, _attributes_summary(name, attrs)
 
@@ -397,16 +424,11 @@ class Decoder:
         cls: Any,
         cluster_id: int,
         manufacturer: int | None,
-        args: Any,
+        records: list[Any],
         scales: dict[str, Any],
         issues: list[str],
     ) -> list[dict[str, Any]]:
         """One entry per attribute, whatever the command's record layout."""
-        records: list[Any] = []
-        for fld in getattr(args, "fields", []):
-            value = getattr(args, fld.name, None)
-            if isinstance(value, list):
-                records.extend(value)
         if cls is None:
             issues.append(f"unknown cluster 0x{cluster_id:04X}")
         out: list[dict[str, Any]] = []
@@ -418,6 +440,10 @@ class Decoder:
                 item["id"] = int(attrid)
                 attr_def = self._attr_def(cls, attrid, manufacturer)
                 item["name"] = attr_def.name if attr_def is not None else None
+                if item["name"] is None:
+                    item["name"] = TUYA_ATTRIBUTES.get((cluster_id, int(attrid)))
+                    if item["name"]:
+                        item["note"] = "Tuya-specific attribute, named as in Zigbee2MQTT"
                 if item["name"] is None and cls is not None:
                     issues.append(f"unknown attribute 0x{int(attrid):04X}")
             status = getattr(rec, "status", None)
@@ -431,10 +457,56 @@ class Decoder:
                 item["type"] = self._type_name(tv.type)
                 item["raw"] = self._plain(self._typed(attr_def, tv.value))
                 self._add_units(item, cluster_id, scales)
+            elif isinstance(rec, _Record) and rec.type is not None:
+                item["type"] = rec.type
+                item["raw"] = self._plain(rec.raw)
+                self._add_units(item, cluster_id, scales)
             if not item.get("name") and attrid is None:
                 item["record"] = self._plain(rec)
             out.append(item)
         return out
+
+    def _lenient_records(
+        self, data: bytes, with_status: bool, issues: list[str]
+    ) -> tuple[list[_Record], bytes]:
+        """Attribute records one at a time, for reports zigpy rejects as a whole.
+
+        Tuya devices send private values with type 0x48 ("array") but lay them out as a
+        1-byte length and that many bytes; those are kept as a byte string. Parsing
+        stops at the first record that still can't be read, leaving its bytes over.
+        """
+        f = self._foundation
+        records: list[_Record] = []
+        while len(data) >= 3:
+            start = data
+            attrid = int.from_bytes(data[:2], "little")
+            data = data[2:]
+            status: Any = None
+            if with_status:
+                try:
+                    status = f.Status(data[0])
+                except ValueError:
+                    status = data[0]
+                data = data[1:]
+                if status != 0:
+                    records.append(_Record(attrid, status))
+                    continue
+            if not data:
+                return records, start
+            type_id, data = data[0], data[1:]
+            if type_id == TUYA_BYTES and data and len(data) >= 1 + data[0]:
+                size = data[0]
+                records.append(_Record(attrid, status, "bytes (Tuya)", data[1 : 1 + size]))
+                issues.append(f"0x{attrid:04X} uses Tuya's own layout for type 0x48 (1-byte length)")
+                data = data[1 + size :]
+                continue
+            try:
+                kind = f.DataType.from_type_id(type_id)
+                value, data = kind.type.deserialize(data)
+            except Exception:  # noqa: BLE001 - leave the rest as raw bytes
+                return records, start
+            records.append(_Record(attrid, status, kind.name, value))
+        return records, data
 
     def _attr_def(self, cls: Any, attrid: int, manufacturer: int | None) -> Any:
         if cls is None:
@@ -474,6 +546,8 @@ class Decoder:
         words = VALUE_NAMES.get((cluster_id, name))
         if words is not None and raw in words:
             item["value"], item["unit"] = words[raw], ""
+            if (cluster_id, name) in VALUE_LABELS:
+                item["label"] = VALUE_LABELS[(cluster_id, name)]
             return
         rule = UNITS.get((cluster_id, name)) if name else None
         if rule is None or not isinstance(raw, (int, float)) or isinstance(raw, bool):
@@ -532,6 +606,15 @@ class Decoder:
         return repr(value)
 
 
+class _Record:
+    """An attribute record read by _lenient_records."""
+
+    __slots__ = ("attrid", "status", "type", "raw")
+
+    def __init__(self, attrid: int, status: Any, type_name: str | None = None, raw: Any = None) -> None:
+        self.attrid, self.status, self.type, self.raw = attrid, status, type_name, raw
+
+
 def _is_generic(cls: Any) -> bool:
     """A class from zigpy itself rather than from a quirk."""
     return cls.__module__.startswith("zigpy.")
@@ -575,7 +658,7 @@ def _attributes_summary(command: str, attrs: list[dict[str, Any]]) -> str | None
             approx = "~" if item.get("scale_assumed") else ""
             parts.append(f"{label} {approx}{_fmt(item['value'])}{(' ' + item['unit']) if item['unit'] else ''}")
         elif "raw" in item:
-            parts.append(f"{label} {_fmt(item['raw'])}")
+            parts.append(f"{label} {_fmt(item['raw']) if item['raw'] != '' else '(empty)'}")
         elif status is not None:
             parts.append(f"{label} {status}")
         else:

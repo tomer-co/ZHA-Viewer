@@ -37,6 +37,9 @@ Open **Zigbee Traffic** in the sidebar (admins only):
   (`dp1 True`, `dp59 44`) for every device. When the device's quirk maps a data point, it is shown
   by name with the quirk's conversion (`battery_percentage_remaining 88`). Time sync messages show
   the time sent to the device.
+- **Tuya attributes on standard clusters:** Tuya lights send private values in their own layout, which
+  standard decoders reject; they are shown as raw bytes (`0xF003 00000e0d00000000c800`). The few whose
+  meaning is known are named as in Zigbee2MQTT (`Tuya color mode white`, `Tuya level 80 %`).
 - **Not fully decoded:** messages with unknown attributes, commands or leftover bytes get a **?** mark.
   Hover over it to see why, or use the **Not fully decoded** filter to list them for investigation.
 - **Filters:** device, direction, type (messages / routing / joins), failed only, not fully decoded, hide
@@ -68,9 +71,11 @@ Open **Zigbee Traffic** in the sidebar (admins only):
     at ZHA's last network scan: direct, via its parent, or via other routers.
 - **Health tab:** while capturing, each device's usual interval between messages is learned. A device
   is **silent** when it has been quiet for 3 times its usual interval and 1.5 times its longest gap,
-  and at least 15 minutes (2 hours for battery devices, which often report only on events). The tab
+  and at least 15 minutes (6 hours for battery devices, which often report only on events or check in every 4 hours). The tab
   also lists rejoins, the failed sends in the last hour, and the coordinator's counters (kept by
   bellows/zigpy; reading them sends nothing).
+- **Sorting:** click a column header in the Problems, Statistics and Health tables to sort by it; click
+  again to reverse.
 - **Pause** freezes the list while you read; new messages are counted and added when you resume.
 - **Click a row** for the decoded fields, the device (manufacturer, model, router or end device,
   mains or battery, and the quirk ZHA uses), every message field and the raw payload in hex.

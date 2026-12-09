@@ -190,7 +190,7 @@ class ZhaViewerPanel extends LitElement {
     _stats: { state: true },
     _statsWindow: { state: true },
     _statsDevice: { state: true },
-    _statsSort: { state: true },
+    _sorts: { state: true },
     _hover: { state: true },
     _health: { state: true },
     _allCounters: { state: true },
@@ -213,7 +213,8 @@ class ZhaViewerPanel extends LitElement {
     this._stats = null;
     this._statsWindow = "3600";
     this._statsDevice = "";
-    this._statsSort = "messages";
+    // Table sorting: table -> { key, dir } (dir 1 ascending, -1 descending); none = default order.
+    this._sorts = { stats: { key: "messages", dir: -1 } };
     this._hover = null;
     this._health = null;
     this._allCounters = false;
@@ -538,6 +539,44 @@ class ZhaViewerPanel extends LitElement {
     return found ? this._deviceName(found[0], nwk) : `NWK ${hex4(nwk)}`;
   }
 
+  // --- table sorting ------------------------------------------------------------
+  /**
+   * Sort rows by the table's chosen column. cols: key -> value getter. Empty values
+   * (null, undefined, "") always go last; without a chosen column the rows keep their order.
+   */
+  _sortRows(table, rows, cols) {
+    const sort = this._sorts[table];
+    const get = sort && cols[sort.key];
+    if (!get) return rows;
+    const empty = (v) => v == null || v === "" || (typeof v === "number" && Number.isNaN(v));
+    return rows
+      .map((r, i) => [get(r), i, r])
+      .sort(([va, ia], [vb, ib]) => {
+        if (empty(va) || empty(vb)) return empty(va) - empty(vb) || ia - ib;
+        const c = typeof va === "string" ? va.localeCompare(vb, undefined, { numeric: true }) : va - vb;
+        return c * sort.dir || ia - ib;
+      })
+      .map(([, , r]) => r);
+  }
+
+  /** Click a header to sort by it; click again to reverse. Text starts A-Z, numbers largest first. */
+  _setSort(table, key, text) {
+    const cur = this._sorts[table];
+    const dir = cur?.key === key ? -cur.dir : text ? 1 : -1;
+    this._sorts = { ...this._sorts, [table]: { key, dir } };
+  }
+
+  _th(table, key, label, { num: isNum = false, text = false, title = "" } = {}) {
+    const sort = this._sorts[table];
+    const on = sort?.key === key;
+    return html`<th
+      class="sortable ${isNum ? "num" : ""} ${on ? "sorted" : ""}"
+      title=${title || nothing}
+      aria-sort=${on ? (sort.dir > 0 ? "ascending" : "descending") : "none"}
+      @click=${() => this._setSort(table, key, text)}
+    >${label}<span class="arrow">${on ? (sort.dir > 0 ? "▲" : "▼") : ""}</span></th>`;
+  }
+
   _sortedDevices() {
     return Object.entries(this._devices)
       .filter(([, d]) => d.role !== "Coordinator")
@@ -552,7 +591,7 @@ class ZhaViewerPanel extends LitElement {
         <ha-menu-button .hass=${this.hass} .narrow=${this.narrow}></ha-menu-button>
         <div class="title">Zigbee Traffic</div>
       </div>
-      <div class="content">
+      <div class="content ${this._tab === "messages" ? "fixed" : ""}">
         ${this._error ? html`<div class="error">${this._error}</div>` : nothing}
         ${this._renderStatus(s)} ${this._renderTabs(s)}
         ${this._tab === "problems"
@@ -652,6 +691,17 @@ Stored messages: ${fmtDate(s.first_ts)} – ${fmtDate(s.last_ts)}`;
         rate: p.sent ? p.failed / p.sent : 0,
       }))
       .sort((a, b) => b.problems - a.problems || b.rate - a.rate || b.sent + b.received - (a.sent + a.received));
+    const issueKeys = Object.keys(ISSUES).filter((k) => k !== "delivery_failed");
+    const sorted = this._sortRows("problems", rows, {
+      device: (p) => this._deviceName(p.ieee),
+      sent: (p) => p.sent || 0,
+      received: (p) => p.received || 0,
+      failed: (p) => p.failed || 0,
+      rate: (p) => (p.sent ? p.rate : null),
+      ...Object.fromEntries(issueKeys.map((k) => [k, (p) => p[k] || 0])),
+      reply: (p) => p.avg_latency_ms,
+      heard: (p) => p.last_heard,
+    });
     return html`
       <div class="card problems-intro">
         ${Object.entries(ISSUES).map(
@@ -669,20 +719,18 @@ Stored messages: ${fmtDate(s.first_ts)} – ${fmtDate(s.last_ts)}`;
         <table>
           <thead>
             <tr>
-              <th>Device</th>
-              <th class="num">Sent</th>
-              <th class="num">Received</th>
-              <th class="num">Failed</th>
-              <th class="num">Fail rate</th>
-              ${Object.entries(ISSUES)
-                .filter(([k]) => k !== "delivery_failed")
-                .map(([k, v]) => html`<th class="num" title=${v.text}>${v.label}</th>`)}
-              <th class="num" title="Average time from send confirmation to reply">Reply</th>
-              <th>Last heard</th>
+              ${this._th("problems", "device", "Device", { text: true })}
+              ${this._th("problems", "sent", "Sent", { num: true })}
+              ${this._th("problems", "received", "Received", { num: true })}
+              ${this._th("problems", "failed", "Failed", { num: true })}
+              ${this._th("problems", "rate", "Fail rate", { num: true })}
+              ${issueKeys.map((k) => this._th("problems", k, ISSUES[k].label, { num: true, title: ISSUES[k].text }))}
+              ${this._th("problems", "reply", "Reply", { num: true, title: "Average time from send confirmation to reply" })}
+              ${this._th("problems", "heard", "Last heard")}
             </tr>
           </thead>
           <tbody>
-            ${rows.map(
+            ${sorted.map(
               (p) => html`<tr class=${p.problems ? "has-problems" : ""} @click=${() => this._showDeviceProblems(p.ieee)}>
                 <td>${this._deviceName(p.ieee)}</td>
                 <td class="num">${p.sent || ""}</td>
@@ -882,41 +930,32 @@ Stored messages: ${fmtDate(s.first_ts)} – ${fmtDate(s.last_ts)}`;
       ["share", "Share", "Share of all messages in this window", (d) => d.share],
       ["own_per_hour", "Own / h", "Messages the device sent on its own (reports, commands), not replies", (d) => d.own_per_hour ?? d.own],
       ["reads_per_hour", "ZHA reads / h", "Attribute reads ZHA sent to the device that it answered (polling)", (d) => d.reads_per_hour ?? d.reads],
-      ["fail_rate", "Failed", "Share of messages sent to the device that failed", (d) => d.fail_rate ?? -1],
-      ["latency_avg", "Reply", "Average time from send confirmation to the device's reply", (d) => d.latency_avg ?? -1],
+      ["fail_rate", "Failed", "Share of messages sent to the device that failed", (d) => d.fail_rate],
+      ["latency_avg", "Reply", "Average time from send confirmation to the device's reply", (d) => d.latency_avg],
       [
         "rssi_avg",
         "RSSI",
         "Signal of received messages as measured by the coordinator (average, weakest). It's the last hop: for a device whose messages are relayed by a router, it's that router's signal.",
-        (d) => d.rssi_avg ?? -999,
+        (d) => d.rssi_avg,
       ],
       ["link", "Link", "How the device reached the coordinator at ZHA's last network scan", (d) => this._link(d.ieee).text],
       ["joins", "Rejoins", "Joins and rejoins in this window", (d) => d.joins],
       ["types", "Main messages", "", (d) => ""],
     ];
-    const sortCol = cols.find((c) => c[0] === this._statsSort) || cols[1];
-    const rows = st.devices
-      .filter((d) => this._devices[d.ieee]?.role !== "Coordinator")
-      .slice()
-      .sort((a, b) => {
-        const va = sortCol[3](a);
-        const vb = sortCol[3](b);
-        if (typeof va === "string") return va.localeCompare(vb);
-        return vb - va;
-      });
+    const rows = this._sortRows(
+      "stats",
+      st.devices.filter((d) => this._devices[d.ieee]?.role !== "Coordinator"),
+      Object.fromEntries(cols.filter((c) => c[0] !== "types").map((c) => [c[0], c[3]]))
+    );
     return html`
       <div class="card table-wrap stats-table">
         <table>
           <thead>
             <tr>
-              ${cols.map(
-                ([key, label, title]) => html`<th
-                  class="${key === "device" || key === "link" || key === "types" ? "" : "num"} ${key === "types" ? "" : "sortable"} ${this._statsSort === key ? "sorted" : ""}"
-                  title=${title}
-                  @click=${() => key !== "types" && (this._statsSort = key)}
-                >
-                  ${label}
-                </th>`
+              ${cols.map(([key, label, title]) =>
+                key === "types"
+                  ? html`<th>${label}</th>`
+                  : this._th("stats", key, label, { num: key !== "device" && key !== "link", text: key === "device" || key === "link", title })
               )}
             </tr>
           </thead>
@@ -965,10 +1004,34 @@ Stored messages: ${fmtDate(s.first_ts)} – ${fmtDate(s.last_ts)}`;
           (HEALTH_STATES[a.state]?.order ?? 9) - (HEALTH_STATES[b.state]?.order ?? 9) ||
           this._deviceName(a.ieee).localeCompare(this._deviceName(b.ieee))
       );
+    const typeOf = (ieee) => {
+      const info = this._devices[ieee] || {};
+      return [info.role === "EndDevice" ? "end device" : info.role?.toLowerCase(), info.power].filter(Boolean).join(", ");
+    };
+    const sortedDevices = this._sortRows("health", devices, {
+      device: (d) => this._deviceName(d.ieee),
+      type: (d) => typeOf(d.ieee),
+      state: (d) => HEALTH_STATES[d.state]?.order ?? 9,
+      heard: (d) => d.last_heard || d.last_seen,
+      interval: (d) => d.interval,
+      silent_after: (d) => d.silent_after,
+      joins: (d) => (d.joins_24h ? d.joins_24h * 1000 + d.joins_1h : null),
+      link: (d) => this._link(d.ieee).text,
+    });
     const silent = devices.filter((d) => d.state === "silent");
     const rejoining = devices.filter((d) => d.joins_24h);
     const [sent, failed] = h.failures_1h || [0, 0];
-    const counters = (h.counters || []).filter((c) => this._allCounters || c.since_start);
+    const counters = this._sortRows(
+      "counters",
+      (h.counters || []).filter((c) => this._allCounters || c.since_start),
+      {
+        name: (c) => c.name.replace(/_/g, " ").toLowerCase(),
+        value: (c) => c.value,
+        since_start: (c) => c.since_start,
+        last_hour: (c) => c.last_hour,
+        last_5min: (c) => c.last_5min,
+      }
+    );
     return html`<div class="page">
       <div class="card health-summary">
         ${!h.capturing
@@ -989,7 +1052,7 @@ Stored messages: ${fmtDate(s.first_ts)} – ${fmtDate(s.last_ts)}`;
           : nothing}
         <div class="muted small">
           Each device's usual interval is learned while capturing. A device is silent when it has been quiet for 3 times
-          its usual interval and 1.5 times its longest gap, and at least 15 minutes (2 hours for battery devices). The
+          its usual interval and 1.5 times its longest gap, and at least 15 minutes (6 hours for battery devices). The
           sensors <i>ZHA Viewer silent devices</i> and <i>ZHA Viewer failed sends</i> show the same in Home Assistant.
         </div>
       </div>
@@ -997,25 +1060,24 @@ Stored messages: ${fmtDate(s.first_ts)} – ${fmtDate(s.last_ts)}`;
         <table>
           <thead>
             <tr>
-              <th>Device</th>
-              <th>Type</th>
-              <th>State</th>
-              <th>Last heard</th>
-              <th class="num" title="Typical time between messages (90th percentile of the gaps)">Usual interval</th>
-              <th class="num" title="Flagged silent after this long">Silent after</th>
-              <th class="num" title="Joins and rejoins, last hour / last 24 hours">Rejoins</th>
-              <th title="How the device reached the coordinator at ZHA's last network scan">Link</th>
+              ${this._th("health", "device", "Device", { text: true })}
+              ${this._th("health", "type", "Type", { text: true })}
+              ${this._th("health", "state", "State", { text: true })}
+              ${this._th("health", "heard", "Last heard")}
+              ${this._th("health", "interval", "Usual interval", { num: true, title: "Typical time between messages (90th percentile of the gaps)" })}
+              ${this._th("health", "silent_after", "Silent after", { num: true, title: "Flagged silent after this long" })}
+              ${this._th("health", "joins", "Rejoins", { num: true, title: "Joins and rejoins, last hour / last 24 hours" })}
+              ${this._th("health", "link", "Link", { text: true, title: "How the device reached the coordinator at ZHA's last network scan" })}
             </tr>
           </thead>
           <tbody>
-            ${devices.map((d) => {
-              const info = this._devices[d.ieee] || {};
+            ${sortedDevices.map((d) => {
               const state = HEALTH_STATES[d.state] || { label: d.state, text: "" };
               const link = this._link(d.ieee);
               const heard = d.last_heard || d.last_seen;
               return html`<tr class="state-${d.state}" @click=${() => this._showDeviceMessages(d.ieee)}>
                 <td>${this._deviceName(d.ieee)}</td>
-                <td class="muted">${[info.role === "EndDevice" ? "end device" : info.role?.toLowerCase(), info.power].filter(Boolean).join(", ")}</td>
+                <td class="muted">${typeOf(d.ieee)}</td>
                 <td><span class="chip small-chip state ${d.state}" title=${state.text}>${state.label}</span></td>
                 <td title=${heard ? fmtDate(heard) + (d.last_heard ? "" : " (seen by ZHA before this capture)") : ""}>
                   ${ago(heard)}${!d.last_heard && d.last_seen ? html` <span class="muted small">(ZHA)</span>` : nothing}
@@ -1044,11 +1106,11 @@ Stored messages: ${fmtDate(s.first_ts)} – ${fmtDate(s.last_ts)}`;
           : html`<table class="kv counter-table">
               <thead>
                 <tr>
-                  <th>Counter</th>
-                  <th class="num">Total</th>
-                  <th class="num">Since capture start</th>
-                  <th class="num">Last hour</th>
-                  <th class="num">Last 5 min</th>
+                  ${this._th("counters", "name", "Counter", { text: true })}
+                  ${this._th("counters", "value", "Total", { num: true })}
+                  ${this._th("counters", "since_start", "Since capture start", { num: true })}
+                  ${this._th("counters", "last_hour", "Last hour", { num: true })}
+                  ${this._th("counters", "last_5min", "Last 5 min", { num: true })}
                 </tr>
               </thead>
               ${counters.map(
@@ -1518,11 +1580,10 @@ Stored messages: ${fmtDate(s.first_ts)} – ${fmtDate(s.last_ts)}`;
     }
     .details {
       overflow: auto;
-      /* Stays in view even if the page itself scrolls. */
-      position: sticky;
-      top: 0;
+      overscroll-behavior: contain;
+      /* Never taller than the list beside it, so the page itself doesn't scroll. */
       align-self: start;
-      max-height: calc(100vh - var(--header-height, 56px) - 24px);
+      max-height: 100%;
       box-sizing: border-box;
     }
     .section-label {
@@ -1687,6 +1748,13 @@ Stored messages: ${fmtDate(s.first_ts)} – ${fmtDate(s.last_ts)}`;
     .content {
       overflow-y: auto;
     }
+    /* The log: only the table and the details scroll, each inside its own card. */
+    .content.fixed {
+      overflow: hidden;
+    }
+    .content.fixed .table-wrap {
+      overscroll-behavior: contain;
+    }
     .page {
       display: flex;
       flex-direction: column;
@@ -1850,6 +1918,17 @@ Stored messages: ${fmtDate(s.first_ts)} – ${fmtDate(s.last_ts)}`;
     }
     th.sortable {
       cursor: pointer;
+      user-select: none;
+      white-space: nowrap;
+    }
+    th.sortable:hover {
+      color: var(--primary-text-color);
+    }
+    th .arrow {
+      display: inline-block;
+      width: 1em;
+      font-size: 10px;
+      text-align: center;
     }
     th.sorted {
       color: var(--primary-color);
