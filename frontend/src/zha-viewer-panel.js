@@ -189,6 +189,7 @@ class ZhaViewerPanel extends LitElement {
     _problems: { state: true },
     _stats: { state: true },
     _statsWindow: { state: true },
+    _problemsWindow: { state: true },
     _statsDevice: { state: true },
     _sorts: { state: true },
     _hover: { state: true },
@@ -212,6 +213,8 @@ class ZhaViewerPanel extends LitElement {
     this._problems = null;
     this._stats = null;
     this._statsWindow = "3600";
+    // Problems count the last 24 hours by default: everything stored can be days old.
+    this._problemsWindow = "86400";
     this._statsDevice = "";
     // Table sorting: table -> { key, dir } (dir 1 ascending, -1 descending); none = default order.
     this._sorts = { stats: { key: "messages", dir: -1 } };
@@ -246,7 +249,7 @@ class ZhaViewerPanel extends LitElement {
   async _start() {
     this._stop();
     try {
-      await Promise.all([this._loadDevices(), this._loadStatus(), this._loadHealth()]);
+      await Promise.all([this._loadDevices(), this._loadStatus(), this._loadHealth(), this._loadProblems()]);
       await this._reload();
       this._unsub = await this.hass.connection.subscribeMessage((ev) => this._onRows(ev.rows, ev.updates), {
         type: "zha_viewer/subscribe",
@@ -254,7 +257,8 @@ class ZhaViewerPanel extends LitElement {
       this._timer = setInterval(() => {
         this._ticks += 1;
         this._loadStatus();
-        if (this._tab === "problems") this._loadProblems();
+        // The Problems tab's badge counts the chosen window: keep it fresh on every tab.
+        if (this._tab === "problems" || this._ticks % 12 === 0) this._loadProblems();
         if (this._tab === "statistics" && this._ticks % STATS_POLL_TICKS === 0) this._loadStats();
         // The Health tab's badge counts silent devices: keep it fresh on every tab.
         if (this._tab === "health" || this._ticks % 12 === 0) this._loadHealth();
@@ -297,9 +301,10 @@ class ZhaViewerPanel extends LitElement {
 
   async _loadProblems() {
     try {
+      const since = this._problemsWindow ? Date.now() / 1000 - Number(this._problemsWindow) : null;
       this._problems = await this.hass.callWS({
         type: "zha_viewer/problems",
-        filters: { hide_loopback: this._filters.hide_loopback },
+        filters: { hide_loopback: this._filters.hide_loopback, since },
       });
     } catch (err) {
       this._error = err?.message || String(err);
@@ -412,6 +417,11 @@ class ZhaViewerPanel extends LitElement {
       this._loadHealth();
       this._loadDevices(); // parents and link quality may have changed since the last scan
     }
+  }
+
+  _setProblemsWindow(value) {
+    this._problemsWindow = value;
+    this._loadProblems();
   }
 
   _setStatsWindow(value) {
@@ -657,15 +667,25 @@ Stored messages: ${fmtDate(s.first_ts)} – ${fmtDate(s.last_ts)}`;
     >`;
   }
 
+  /** Problem totals per kind in the Problems tab's window. */
+  _problemTotals() {
+    const totals = Object.fromEntries(Object.keys(ISSUES).map((k) => [k, 0]));
+    for (const p of this._problems || []) for (const k of Object.keys(ISSUES)) totals[k] += p[k] || 0;
+    return totals;
+  }
+
   _renderTabs(s) {
-    const problems = s?.issues ? Object.values(s.issues).reduce((a, b) => a + b, 0) : 0;
+    const problems = Object.values(this._problemTotals()).reduce((a, b) => a + b, 0);
+    const windowLabel = STATS_WINDOWS[this._problemsWindow] || "";
     return html`
       <div class="tabs">
         <button class="tab ${this._tab === "messages" ? "active" : ""}" @click=${() => this._setTab("messages")}>
           Messages
         </button>
         <button class="tab ${this._tab === "problems" ? "active" : ""}" @click=${() => this._setTab("problems")}>
-          Problems${problems ? html` <span class="count">${problems}</span>` : nothing}
+          Problems${problems
+            ? html` <span class="count" title=${`Problems in the ${windowLabel.toLowerCase()}`}>${problems}</span>`
+            : nothing}
         </button>
         <button class="tab ${this._tab === "statistics" ? "active" : ""}" @click=${() => this._setTab("statistics")}>
           Statistics
@@ -682,7 +702,7 @@ Stored messages: ${fmtDate(s.first_ts)} – ${fmtDate(s.last_ts)}`;
   _renderProblems() {
     const list = this._problems;
     if (!list) return html`<div class="card">Loading…</div>`;
-    const totals = this._status?.issues || {};
+    const totals = this._problemTotals();
     const rows = list
       .filter((p) => this._devices[p.ieee]?.role !== "Coordinator")
       .map((p) => ({
@@ -703,6 +723,14 @@ Stored messages: ${fmtDate(s.first_ts)} – ${fmtDate(s.last_ts)}`;
       heard: (p) => p.last_heard,
     });
     return html`
+      <div class="card filters">
+        <select @change=${(e) => this._setProblemsWindow(e.target.value)}>
+          ${Object.entries(STATS_WINDOWS).map(
+            ([v, l]) => html`<option value=${v} ?selected=${this._problemsWindow === v}>${l}</option>`
+          )}
+        </select>
+        <span class="muted small">Counts only messages from this window.</span>
+      </div>
       <div class="card problems-intro">
         ${Object.entries(ISSUES).map(
           ([k, v]) => html`<span class="issue-sum" title=${v.text}
@@ -746,7 +774,7 @@ Stored messages: ${fmtDate(s.first_ts)} – ${fmtDate(s.last_ts)}`;
             )}
           </tbody>
         </table>
-        ${!rows.length ? html`<div class="empty">No messages yet.</div>` : nothing}
+        ${!rows.length ? html`<div class="empty">No messages in this window.</div>` : nothing}
       </div>
     `;
   }

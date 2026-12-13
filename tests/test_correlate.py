@@ -183,6 +183,26 @@ class CorrelatorTests(unittest.TestCase):
         c.process(replies, 31)
         self.assertFalse(any(issues(r) for r in replies))
 
+    def test_busy_device_with_changing_values_is_not_a_burst(self) -> None:
+        # An appliance sensor while the machine runs: many messages, few repeats.
+        rows = []
+        for i in range(120):
+            row = self.b.rx(i * 0.5, f"09{i % 256:02x}02{i:04x}{i % 10 + 1:02x}04000101")
+            row["summary"] = f"dp{i % 10 + 1} {i % 3}"
+            rows.append(row)
+        self.c.process(rows, 61)
+        self.assertFalse(any(issues(r) for r in rows))
+        # The same Tuya data point over and over is a burst, although the Tuya
+        # sequence number in the payload changes every time.
+        c = Correlator()
+        same = []
+        for i in range(70):
+            row = self.b.rx(100 + i * 0.5, f"09{i % 256:02x}02{i:04x}0104000101")
+            row["summary"] = "dp1 1"
+            same.append(row)
+        c.process(same, 140)
+        self.assertTrue(all(issues(r) == {"burst"} for r in same))
+
     def test_memory_is_released(self) -> None:
         for i in range(100):
             self.c.process([self.b.rx(float(i), f"18{i % 256:02x}0a0000")], float(i))

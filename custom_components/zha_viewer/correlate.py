@@ -22,7 +22,9 @@ Issues (stored as ",name,name," in the `issues` column):
 - duplicate:       the same message (source, TSN, contents) was received again, or the
                    same join was reported twice.
 - burst:           the device sent at least BURST_COUNT messages of its own (not replies)
-                   within BURST_WINDOW: typically a firmware fault or a reboot loop.
+                   within BURST_WINDOW, mostly the same message over and over: typically a
+                   firmware fault or a reboot loop. A device that is busy with changing
+                   values (a power meter while an appliance runs) isn't flagged.
 
 Some requests are optional for devices to support (OPTIONAL_REPLY_ZDO, such as the
 routing table request of ZHA's network scan). Many routers never answer them, so a
@@ -52,8 +54,11 @@ DUPLICATE_WINDOW = 30.0
 JOIN_DUPLICATE_WINDOW = 2.0
 # Normal devices peak at ~25 messages a minute; a firmware fault seen in the wild sent
 # one every 0.3 s for 2 minutes.
+# A busy appliance sensor in the same capture sent up to ~110 a minute, but no single
+# message made up more than 20 % of them; the faulty switch's "off" made up over 90 %.
 BURST_COUNT = 60
 BURST_WINDOW = 60.0
+BURST_REPEAT_SHARE = 0.5
 KEEP = 60.0  # how long received messages are kept for matching
 MAX_TRACKED = 20_000
 
@@ -105,6 +110,21 @@ def expects_reply(row: dict[str, Any]) -> bool:
             return False
         return command in GLOBAL_REQUESTS or wants_default
     return wants_default
+
+
+def content_key(row: dict[str, Any]) -> tuple[Any, ...]:
+    """What a message says, without its sequence numbers."""
+    content = row.get("summary")
+    if not content:
+        payload = row.get("payload_hex") or ""
+        if row.get("profile") == ZDO_PROFILE:
+            header = 1
+        elif payload:
+            header = 5 if int(payload[:2], 16) & 0x04 else 3  # manufacturer code
+        else:
+            header = 0
+        content = payload[header * 2 :]
+    return (row.get("cluster"), row.get("command_id"), content)
 
 
 def is_own_message(row: dict[str, Any]) -> bool:
@@ -210,11 +230,19 @@ class Correlator:
         recent.append(row)
         while row["ts"] - recent[0]["ts"] > BURST_WINDOW:
             recent.popleft()
-        if len(recent) >= BURST_COUNT:
+        if len(recent) >= BURST_COUNT and self._repetitive(recent):
             for earlier in recent:
                 if not has_issue(earlier, BURST):
                     add_issue(earlier, BURST)
                     self._changed[earlier["id"]] = earlier
+
+    @staticmethod
+    def _repetitive(recent: deque[dict[str, Any]]) -> bool:
+        counts: dict[tuple[Any, ...], int] = {}
+        for row in recent:
+            key = content_key(row)
+            counts[key] = counts.get(key, 0) + 1
+        return max(counts.values()) >= BURST_REPEAT_SHARE * len(recent)
 
     def _join(self, row: dict[str, Any]) -> None:
         signature = ("join", row.get("src_ieee"), row.get("src_nwk"), row.get("status_name"))
